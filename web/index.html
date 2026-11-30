@@ -227,6 +227,9 @@ tr.cathead td{background:var(--tile)!important;border-top:2px solid var(--ink);f
 .s-Completed{color:#fff;background:var(--teal);border-color:var(--teal)}
 .s-Dropped{color:var(--muted);text-decoration:line-through}
 .stage{display:inline-block;margin-top:4px;font-size:11px;color:var(--muted)}
+.ddtag{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.ddtag.soon{color:var(--blue);font-weight:bold}
+.ddtag.over{color:var(--magenta);font-weight:bold}
 
 /* Filters */
 .fchips{display:flex;flex-wrap:wrap;gap:6px}
@@ -488,6 +491,9 @@ function projTags(p){
   if(p.categoryCheck) t+=`<span class="tag chk" title="Claude filed this category automatically. Open the project to confirm it.">Check category</span>`;
   return t;
 }
+function deadlineTag(p){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(p.deadline||""))) return ""; const open=isOpen(p), n=daysUntil(p.deadline);
+  const cls=open&&n!=null&&n<0?" over":open&&n!=null&&n<=14?" soon":"";
+  return `<span class="ddtag${cls}">&#9873; Due ${esc(fmtDate(p.deadline))}${open&&n!=null&&n<0?" &middot; overdue":""}</span>`; }
 function todoOverdue(t){ const n=daysUntil(t.due); return !t.done && n!=null && n<0; }
 function sortTodos(list){ return list.sort((a,b)=>(a.done-b.done) || (TYPE_ORDER[todoType(a)]-TYPE_ORDER[todoType(b)]) || String(a.due||"9999").localeCompare(String(b.due||"9999")) || String(a.owner||"").localeCompare(String(b.owner||"")) || (a.createdAt||0)-(b.createdAt||0)); }
 
@@ -714,14 +720,14 @@ function projectTableHTML(list, {grouped, archive, noDate, noEdit}={}){
   const cats=[...CATEGORIES, NO_CAT];
   const sorted=[...list].sort((a,b)=>cats.indexOf(catOf(a))-cats.indexOf(catOf(b)) || String(a.quarter||"").localeCompare(String(b.quarter||"")) || (a.order??1e9)-(b.order??1e9) || String(a.name).localeCompare(String(b.name)));
   const row = p => noEdit ? `<tr class="click" data-act="open-project" data-id="${esc(p.id)}" tabindex="0">
-    <td><div class="t1">${esc(p.name)}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}
+    <td><div class="t1">${esc(p.name)}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}${deadlineTag(p)}
       ${p.description?`<div class="t2 mob">${esc(p.description)}</div>`:""}</td>
     <td class="c-side">${statusPill(p.status)}${archive&&p.closedAt?`<div class="t2">${esc(fmtDate(p.closedAt))}</div>`:""}</td>
     <td class="desc c-hide"><div class="clamp prose">${esc(p.description||"")||'<span class="t2">No description</span>'}</div></td>
     <td class="upd c-full" data-label="${archive?"Last update":"Update"}">${p.update?`<div class="prose clamp">${esc(p.update)}</div>`:'<span class="t2">No update yet</span>'}</td>
     ${noDate?"":`<td class="lastupd c-full" data-label="Last updated">${lastUpdatedHTML(p)}</td>`}
   </tr>` : `<tr data-id="${esc(p.id)}">
-    <td><div class="t1">${editable(p,"name","text",esc(p.name),"namecell")}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}
+    <td><div class="t1">${editable(p,"name","text",esc(p.name),"namecell")}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}${deadlineTag(p)}
       ${p.description?`<div class="t2 mob">${esc(p.description)}</div>`:""}</td>
     <td class="c-side" data-label="Status">${editable(p,"status","status",statusPill(p.status))}${archive&&p.closedAt?`<div class="t2">${esc(fmtDate(p.closedAt))}</div>`:""}</td>
     <td class="desc c-hide">${editable(p,"description","textarea",`${esc(p.description||"")||'<span class="t2">No description</span>'}`,"block prose clamp")}</td>
@@ -1625,7 +1631,7 @@ async function exportPDF(){
     body.push([{ content:`${c}  (${g.length})`, colSpan:5, styles:{ fillColor:"#EEEEF5", textColor:"#262166", fontStyle:"bold", lineColor:"#262166" } }]);
     if(!g.length){ body.push([{ content:"None at the moment.", colSpan:5, styles:{ textColor:"#666666" } }]); continue; }
     for(const p of g){ body.push([
-      { content:(p.name||"")+(p.quarter?`  (${p.quarter})`:"")+(p.stage&&catOf(p)===EXTERNAL?`\nDeal stage: ${p.stage}`:""), styles:{ fontStyle:"bold" } },
+      { content:(p.name||"")+(p.quarter?`  (${p.quarter})`:"")+(p.stage&&catOf(p)===EXTERNAL?`\nDeal stage: ${p.stage}`:"")+(p.deadline?`\nDue ${fmtDate(p.deadline)}`:""), styles:{ fontStyle:"bold" } },
       { content:p.status||"Active", styles:{ textColor:STATUS_PDF[p.status]||"#00539E", fontStyle:"bold" } },
       p.description||"",
       p.update||"",
@@ -1664,7 +1670,7 @@ async function exportWorkbook(){
   const lm=latestMeeting(); const label=lm?lm.date:TODAY(); const us=d=>{ const [y,mo,da]=d.split("-"); return `${+mo}/${+da}/${y}`; };
   const cats=[...CATEGORIES,NO_CAT];
   const grouped=list=>{ const out=[]; for(const c of cats){ const g=list.filter(p=>catOf(p)===c).sort((a,b)=>(a.order??1e9)-(b.order??1e9)||String(a.name).localeCompare(String(b.name))); if(!g.length && c===NO_CAT) continue;
-    if(!g.length){ out.push([c,"","","","","",""]); continue; } g.forEach((p,i)=>out.push([i?"":c, p.name+(p.quarter?` (${p.quarter})`:""), p.description||"", p.stakeholders||"", p.corpDev||"", p.status||"Active", p.update||""])); } return out; };
+    if(!g.length){ out.push([c,"","","","","",""]); continue; } g.forEach((p,i)=>out.push([i?"":c, p.name+(p.quarter?` (${p.quarter})`:"")+(p.deadline?` — due ${fmtDate(p.deadline)}`:""), p.description||"", p.stakeholders||"", p.corpDev||"", p.status||"Active", p.update||""])); } return out; };
   const sheet=(rows,widths)=>{ const ws=X.utils.aoa_to_sheet(rows); ws["!cols"]=widths.map(w=>({wch:w})); return ws; };
   const wb=X.utils.book_new();
   X.utils.book_append_sheet(wb, sheet([["","Project","Description","Stakeholders","Corp Dev","Status",`${us(label)} Update`], ...grouped(S.projects.filter(isOpen))],[28,30,50,22,16,10,60]), "Current");

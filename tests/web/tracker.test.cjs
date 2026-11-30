@@ -69,6 +69,7 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const heads = await p.$$eval("tr.cathead td", x => x.map(e => e.textContent.replace(/\s*\(\d+\)/, "").trim()));
   ok("all four categories, in order, even when empty", heads.join("|") === "Strategy|Corporate Development|Stakeholder Relations|Performance Benchmarking and Valuation", heads);
   ok("description shown on the dashboard", (await p.textContent('tr[data-id="p1"] td.desc')).includes("Review of the internal operating model"));
+  ok("project deadline tag shown in the table", (await p.textContent('tr[data-id="p1"]')).includes("Due"));
   ok("dropped project not on the dashboard", !(await p.$('tr[data-id="p5"]')));
   ok("updated tag on p1", !!(await p.$('tr[data-id="p1"] .tag.upd')));
   ok("quiet tag on p3", !!(await p.$('tr[data-id="p3"] .tag.quiet')));
