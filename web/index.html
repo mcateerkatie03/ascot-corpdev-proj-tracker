@@ -102,6 +102,9 @@ footer.foot .wrap{display:flex;justify-content:space-between;gap:12px;padding-bl
 .ev{display:block;width:100%;text-align:left;border:0;border-left:3px solid currentColor;background:var(--tile);color:var(--ink);font:inherit;font-size:11.5px;line-height:1.3;padding:2px 5px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev:hover{background:#E4E4EF}
 .ev.cont{opacity:.7}
+.ev.dl{border-left-color:var(--magenta);background:#FBEAF3}
+.ev.dl:hover{background:#F6D9EA}
+.dlmark{color:var(--magenta)}
 .evmore{font-size:11px;color:var(--muted);padding-left:4px}
 .et-Town-hall{color:var(--magenta)}.et-Strategy-day{color:var(--purple)}.et-Offsite{color:var(--blue)}.et-Conference{color:var(--lblue)}
 .et-Board-meeting{color:var(--ink)}.et-Investor-event{color:#B35C00}.et-Holiday{color:var(--teal)}.et-Other{color:var(--muted)}
@@ -826,38 +829,42 @@ const tcls = t => "et-"+String(EVENT_TYPES.includes(t)?t:"Other").replace(/\s+/g
 const evEnd = e => e.endDate && e.endDate>e.date ? e.endDate : e.date;
 const evOn = (e,d) => e.date<=d && d<=evEnd(e);
 function evWhen(e){ return fmtDate(e.date)+(e.endDate&&e.endDate>e.date?` to ${fmtDate(e.endDate)}`:""); }
+// Open, dated to-dos shown on the calendar as project deadlines (auto-surfaced; no re-entry)
+function dueTodoEvents(){ return S.todos.filter(t=>!t.done && /^\d{4}-\d{2}-\d{2}$/.test(String(t.due||""))).map(t=>{ const p=t.projectId&&projById(t.projectId); return {id:t.id, date:t.due, endDate:"", text:(p?`${p.name}: `:"")+(t.text||"To-do"), type:todoType(t), _dl:true}; }); }
 function comingUpHTML(){
   const today=TODAY(), until=addDays(today,30);
-  const list=S.events.filter(e=>evEnd(e)>=today && e.date<=until).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
+  const list=[...S.events.filter(e=>evEnd(e)>=today && e.date<=until), ...dueTodoEvents().filter(e=>e.date>=today && e.date<=until)].sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   if(!list.length) return `<p class="t2">Nothing on the calendar. <a href="#calendar">Open the calendar</a></p>`;
-  return `<ul class="mlist">${list.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(fmtDate(e.date))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta"><span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.endDate&&e.endDate>e.date?` &middot; to ${esc(fmtDate(e.endDate))}`:""}${e.location?` &middot; ${esc(e.location)}`:""}</p></div></li>`).join("")}</ul>`;
+  return `<ul class="mlist">${list.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(fmtDate(e.date))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.endDate&&e.endDate>e.date?` &middot; to ${esc(fmtDate(e.endDate))}`:""}${e.location?` &middot; ${esc(e.location)}`:""}`}</p></div></li>`).join("")}</ul>`;
 }
 function monthStr(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function renderCalendar(){
   const ym=S.calMonth||monthStr(new Date()), [y,m]=ym.split("-").map(Number);
   const first=new Date(y,m-1,1), daysIn=new Date(y,m,0).getDate(), lead=first.getDay(), weeks=Math.ceil((lead+daysIn)/7);
   const today=TODAY(), monthStart=`${ym}-01`, monthEnd=`${ym}-${String(daysIn).padStart(2,"0")}`;
-  const evs=S.events.filter(e=>S.etype==="all"||(e.type||"Other")===S.etype).sort((a,b)=>a.date.localeCompare(b.date)||String(a.text).localeCompare(String(b.text)));
+  const evs=(S.etype==="deadlines")?[]:S.events.filter(e=>S.etype==="all"||(e.type||"Other")===S.etype).sort((a,b)=>a.date.localeCompare(b.date)||String(a.text).localeCompare(String(b.text)));
+  const dls=(S.etype==="all"||S.etype==="deadlines")?dueTodoEvents().sort((a,b)=>a.date.localeCompare(b.date)):[];
+  const inMonth=e=>e.date<=monthEnd && evEnd(e)>=monthStart;
   let cells="";
   for(let i=0;i<weeks*7;i++){ const d=new Date(y,m-1,1-lead+i), ds=iso(d), out=d.getMonth()!==m-1, wk=d.getDay()===0||d.getDay()===6;
-    const on=evs.filter(e=>evOn(e,ds));
+    const on=[...evs.filter(e=>evOn(e,ds)), ...dls.filter(e=>e.date===ds)];
     cells+=`<div class="day${out?" out":""}${wk&&!out?" wkend":""}${ds===today?" today":""}" aria-label="${esc(d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}"><span class="dn">${d.getDate()}</span>
-      ${on.slice(0,3).map(e=>`<button type="button" class="ev ${tcls(e.type)}${e.date<ds?" cont":""}" data-act="open-todo" data-id="${esc(e.id)}" title="${esc(e.text)} (${esc(e.type||"Other")}, ${esc(evWhen(e))})">${e.date<ds&&i%7!==0?"&hellip; ":""}${esc(e.text)}</button>`).join("")}
+      ${on.slice(0,3).map(e=>`<button type="button" class="ev ${e._dl?"dl":tcls(e.type)}${!e._dl&&e.date<ds?" cont":""}" data-act="open-todo" data-id="${esc(e.id)}" title="${esc(e.text)} (${e._dl?"Deadline"+(e.type&&e.type!=="Task"?", "+esc(e.type):""):esc(e.type||"Other")+", "+esc(evWhen(e))})">${e._dl?"&#9873; ":""}${!e._dl&&e.date<ds&&i%7!==0?"&hellip; ":""}${esc(e.text)}</button>`).join("")}
       ${on.length>3?`<span class="evmore">+${on.length-3} more</span>`:""}</div>`; }
-  const month=evs.filter(e=>e.date<=monthEnd && evEnd(e)>=monthStart);
+  const month=[...evs.filter(inMonth), ...dls.filter(e=>e.date>=monthStart&&e.date<=monthEnd)].sort((a,b)=>a.date.localeCompare(b.date)||String(a.text).localeCompare(String(b.text)));
   const label=first.toLocaleDateString("en-GB",{month:"long",year:"numeric"});
-  const chip=(v,l,n)=>`<button type="button" class="fchip" data-act="etype" data-v="${esc(v)}" aria-pressed="${S.etype===v}">${v==="all"?"":`<span class="sw ${tcls(v)}" style="width:8px;height:8px;background:currentColor;display:inline-block"></span>`}${esc(l)}<b>${n}</b></button>`;
-  const all=S.events.filter(e=>e.date<=monthEnd && evEnd(e)>=monthStart);
+  const chip=(v,l,n)=>`<button type="button" class="fchip" data-act="etype" data-v="${esc(v)}" aria-pressed="${S.etype===v}">${v==="all"?"":`<span class="sw ${v==="deadlines"?"dlmark":tcls(v)}" style="width:8px;height:8px;background:currentColor;display:inline-block"></span>`}${esc(l)}<b>${n}</b></button>`;
+  const allEv=S.events.filter(inMonth), allDl=dueTodoEvents().filter(e=>e.date>=monthStart&&e.date<=monthEnd), all=allEv;
   return `
-  <section class="pagehead"><div><h2 class="action-title">Calendar</h2><p class="sub">Company-wide events and holidays: town halls, strategy days, offsites, conferences, board meetings. Claude adds dated events it hears in the meeting transcripts; you can add them here too.</p></div>
+  <section class="pagehead"><div><h2 class="action-title">Calendar</h2><p class="sub">Company-wide events and holidays (town halls, strategy days, offsites, conferences, board meetings), plus project deadlines pulled automatically from your dated to-dos (shown in pink). Add events here; add deadlines by giving a to-do a due date.</p></div>
     <div class="headacts"><button class="btn accent" data-act="import-tr">Meeting &#8594; Copilot</button></div></section>
   <form class="addev" id="addEvForm" aria-label="Add an event"><label>Event<input type="text" id="ne_text" placeholder="e.g. Global town hall"></label><label>Type${sel("ne_type",EVENT_TYPES,"Town hall")}</label>
     <label>Date<input type="date" id="ne_date" value=""></label><label>End date <span class="t2" style="font-weight:normal">(if more than a day)</span><input type="date" id="ne_end"></label><button class="btn primary">Add event</button></form>
   <div class="calhead"><h3>${esc(label)}</h3><button type="button" class="btn sm" data-act="cal-month" data-v="-1" aria-label="Previous month">&lsaquo; Previous</button><button type="button" class="btn sm" data-act="cal-month" data-v="0">Today</button><button type="button" class="btn sm" data-act="cal-month" data-v="1" aria-label="Next month">Next &rsaquo;</button></div>
-  <div class="fchips" role="group" aria-label="Event type">${chip("all","All types",all.length)}${EVENT_TYPES.map(t=>chip(t,t,all.filter(e=>(e.type||"Other")===t).length)).filter((c,i)=>all.some(e=>(e.type||"Other")===EVENT_TYPES[i])||S.etype===EVENT_TYPES[i]).join("")}</div>
+  <div class="fchips" role="group" aria-label="Event type">${chip("all","All types",allEv.length+allDl.length)}${EVENT_TYPES.map(t=>chip(t,t,all.filter(e=>(e.type||"Other")===t).length)).filter((c,i)=>all.some(e=>(e.type||"Other")===EVENT_TYPES[i])||S.etype===EVENT_TYPES[i]).join("")}${(allDl.length||S.etype==="deadlines")?chip("deadlines","Deadlines",allDl.length):""}</div>
   <div class="calgrid" role="grid" aria-label="${esc(label)}">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="dow">${d}</div>`).join("")}${cells}</div>
   <div class="evlegend" aria-hidden="true">${EVENT_TYPES.map(t=>`<span class="${tcls(t)}"><i></i><span style="color:var(--ink)">${esc(t)}</span></span>`).join("")}</div>
-  <section><h3 class="sec">${esc(label)} <span class="n">${month.length}</span></h3>${month.length?`<ul class="mlist agenda">${month.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(evWhen(e))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta"><span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.location?` &middot; ${esc(e.location)}`:""}${e.notes?` &middot; ${esc(e.notes)}`:""}</p></div></li>`).join("")}</ul>`:`<p class="t2">Nothing on the calendar this month.</p>`}</section>`;
+  <section><h3 class="sec">${esc(label)} <span class="n">${month.length}</span></h3>${month.length?`<ul class="mlist agenda">${month.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(e._dl?fmtDate(e.date):evWhen(e))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.location?` &middot; ${esc(e.location)}`:""}${e.notes?` &middot; ${esc(e.notes)}`:""}`}</p></div></li>`).join("")}</ul>`:`<p class="t2">Nothing on the calendar this month.</p>`}</section>`;
 }
 function eventFormHTML(dr,t){
   return `${drHead("Calendar event", esc(t.text||"Event"), dr.id?savedLine(t):"")}

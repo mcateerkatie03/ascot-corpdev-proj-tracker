@@ -350,6 +350,15 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const evIcs = fs.readFileSync(await evDl.path(), "utf8");
   ok("event calendar file is an all-day event", evIcs.includes("DTSTART;VALUE=DATE:" + dd(40).replace(/-/g, "")) && evIcs.includes("SUMMARY:Strategy day") && evIcs.includes("LOCATION:All offices"));
   await p.click('.drawer-h [data-act="close"]');
+  // project deadlines (dated to-dos) auto-surface on the calendar
+  await p.evaluate(m => { S.calMonth = m; render(); }, dd(20).slice(0, 7));
+  ok("project deadline shows on the calendar grid", !!(await p.$('.calgrid .ev.dl[data-id="t3"]')));
+  ok("deadline carries the project name", (await p.textContent('.calgrid .ev[data-id="t3"]')).includes("Town Hall Deck"));
+  ok("deadlines filter chip present", !!(await p.$('.fchip[data-act="etype"][data-v="deadlines"]')));
+  await p.click('.fchip[data-act="etype"][data-v="deadlines"]'); await p.waitForTimeout(100);
+  ok("deadlines-only hides events, keeps the to-do", !(await p.$(".calgrid .ev:not(.dl)")) && !!(await p.$('.calgrid .ev.dl[data-id="t3"]')));
+  await p.click('.fchip[data-act="etype"][data-v="all"]'); await p.waitForTimeout(100);
+  await p.evaluate(m => { S.calMonth = m; render(); }, dd(40).slice(0, 7));
   await p.click('.fchip[data-act="etype"][data-v="Holiday"]');
   { const ids = await p.$$eval(".agenda li", x => x.map(e => e.dataset.id));
     ok("type filter shows holidays only", ids.includes(ne.id) && ids.every(id => ["Holiday"].includes((seed.find(r => r[1] === id) || [,, { type: "Holiday" }])[2].type) || id === ne.id)); }
