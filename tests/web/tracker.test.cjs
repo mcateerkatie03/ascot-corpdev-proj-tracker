@@ -194,6 +194,8 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
     await pc.click('[data-act="import-tr"]'); await pc.waitForSelector("#trForm");
     await pc.click('[data-act="tr-copilot"]'); await pc.waitForTimeout(150);
     { const c = await pc.evaluate(() => window.__copied); ok("no transcript copies the recording prompt", !!c && c.includes("attach an audio or video recording") && c.includes("No transcript is pasted"), c && c.slice(0, 60)); }
+    await pc.setInputFiles("#f_tfile", { name: "weekly.mp4", mimeType: "video/mp4", buffer: Buffer.from([0, 0, 0, 24]) }); await pc.waitForTimeout(200);
+    ok("mp4 recording leaves the box blank and names the file", (await pc.inputValue("#f_ttext")) === "" && (await pc.textContent("#recInfo")).includes("weekly.mp4"), await pc.textContent("#recInfo"));
     const vtt = "WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\n<v Will Lane>Kestrel teaser came in.</v>\n";
     await pc.setInputFiles("#f_tfile", { name: "meeting.vtt", mimeType: "text/vtt", buffer: Buffer.from(vtt) }); await pc.waitForTimeout(200);
     ok("vtt read into the box", (await pc.inputValue("#f_ttext")) === "Will Lane: Kestrel teaser came in.", await pc.inputValue("#f_ttext"));

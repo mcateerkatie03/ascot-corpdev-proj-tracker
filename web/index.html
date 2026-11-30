@@ -1319,13 +1319,14 @@ function transcriptHTML(dr){
   const prompt = copilotPrompt(dr.date||TODAY(), dr.text||"");
   return `${head}
   <form class="drawer-b" id="trForm" novalidate>
-    <p style="margin:0">Your meeting data stays in Microsoft. In Teams, open the meeting's <b>Recap &gt; Transcript</b> and download it (.docx or .vtt), or paste the text below. Then <b>Copy for Copilot</b>: it copies a summary prompt and opens Microsoft 365 Copilot, where you paste it in (Ctrl+V). Copilot summarises the meeting into project updates, new projects, to-dos, reminders, key developments and events; you bring the results back and enter them here, by clicking a project's status or update to edit it and using the + boxes for to-dos, reminders and events. If your Teams transcription setting is off, leave the box blank, copy the prompt, and attach your audio or video recording in Copilot - it will transcribe it first. Nothing is sent to Claude, and nothing leaves your browser except what you paste into Copilot.</p>
+    <p style="margin:0">Your meeting data stays in Microsoft. In Teams, open the meeting's <b>Recap &gt; Transcript</b> and download it (.docx or .vtt), or paste the text below. Then <b>Copy for Copilot</b>: it copies a summary prompt and opens Microsoft 365 Copilot, where you paste it in (Ctrl+V). Copilot summarises the meeting into project updates, new projects, to-dos, reminders, key developments and events; you bring the results back and enter them here, by clicking a project's status or update to edit it and using the + boxes for to-dos, reminders and events. If your Teams transcription setting is off, you can transcribe a recording instead: choose your .mp4 (or .mov/.m4a/.mp3) file above - or just leave the box blank - then Copy for Copilot and attach that same recording in Copilot, which will transcribe it first. The tracker never uploads the recording itself; nothing is sent to Claude, and nothing leaves your browser except what you paste into Copilot.</p>
     <div class="fgrid">
       <label class="f">Meeting date<input type="date" id="f_mdate" value="${esc(dr.date||TODAY())}"></label>
-      <label class="f">Transcript file <em>(.docx, .vtt or .txt)</em><input type="file" id="f_tfile" accept=".docx,.vtt,.txt,text/plain,text/vtt,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+      <label class="f">Transcript or recording <em>(.docx, .vtt, .txt, or .mp4/.mov/.m4a/.mp3)</em><input type="file" id="f_tfile" accept=".docx,.vtt,.txt,.mp4,.mov,.m4v,.webm,.m4a,.mp3,.wav,.aac,.ogg,text/plain,text/vtt,video/*,audio/*,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
       <label class="f full">Or paste the transcript <em>(leave blank if you will attach a recording in Copilot)</em><textarea id="f_ttext" rows="10" placeholder="Paste the meeting transcript here, or leave blank and attach a recording in Copilot">${esc(dr.text||"")}</textarea></label>
     </div>
     <p class="t2" id="trInfo" style="margin:0">${dr.text?`${dr.text.length.toLocaleString("en-US")} characters`:""}</p>
+    <p class="t2" id="recInfo" style="margin:0">${dr.recording?`Recording selected: <b>${esc(dr.recording)}</b>. The tracker can't transcribe it here - Copy for Copilot, then attach this file in Copilot and it will transcribe it first.`:""}</p>
     ${dr.err?`<p class="err" role="alert">${esc(dr.err)}</p>`:""}
     ${dr.copied?`<div class="saved"><b>Copied.</b> Switch to the Copilot tab and paste it in with Ctrl+V (Cmd+V on a Mac).</div>`:""}
     ${prompt?`<details><summary class="t2" style="cursor:pointer">See what gets copied to Copilot</summary><textarea rows="8" readonly style="margin-top:6px" onclick="this.select()">${esc(prompt)}</textarea></details>`:""}
@@ -1650,7 +1651,16 @@ document.addEventListener("change", async e=>{
   if(e.target.id==="inlineInput"){ commitInline(false); return; }
   const id=e.target.id, dr=S.drawer;
   if(id==="f_category"){ const c=e.target.value; const q=document.getElementById("quarterWrap"), s=document.getElementById("stageWrap"); if(q) q.hidden=c!==BOARD; if(s) s.hidden=c!==EXTERNAL; return; }
-  if(id==="f_tfile" && e.target.files[0]){ try{ const txt=await readTranscriptFile(e.target.files[0]); const ta=document.getElementById("f_ttext"); ta.value=txt; ta.dispatchEvent(new Event("input",{bubbles:true})); toast("Transcript loaded. Check the date, then Read with Claude."); }catch(err){ toast("Couldn't read that file: "+((err&&err.message)||err)); } return; }
+  if(id==="f_tfile" && e.target.files[0]){ const file=e.target.files[0]; const nm=(file.name||"").toLowerCase();
+    const ta=document.getElementById("f_ttext"); const rec=document.getElementById("recInfo");
+    if(/\.(mp4|mov|m4v|webm|m4a|mp3|wav|aac|ogg)$/.test(nm) || /^(audio|video)\//.test(file.type||"")){
+      if(S.drawer) S.drawer.recording=file.name;
+      if(ta){ ta.value=""; ta.dispatchEvent(new Event("input",{bubbles:true})); }
+      if(rec) rec.innerHTML=`Recording selected: <b>${esc(file.name)}</b>. The tracker can't transcribe it here - Copy for Copilot, then attach this file in Copilot and it will transcribe it first.`;
+      toast("Recording selected. Copy for Copilot, then attach this file in Copilot to transcribe it.");
+      return;
+    }
+    try{ const txt=await readTranscriptFile(file); if(S.drawer) S.drawer.recording=""; if(rec) rec.innerHTML=""; ta.value=txt; ta.dispatchEvent(new Event("input",{bubbles:true})); toast("Transcript loaded. Check the date, then Copy for Copilot."); }catch(err){ toast("Couldn't read that file: "+((err&&err.message)||err)); } return; }
   if(id==="f_wbfile" && e.target.files[0]){ try{ dr.parsed=await parseWorkbook(e.target.files[0]); dr.err=dr.parsed.current.length||dr.parsed.old.length||dr.parsed.meetings.length?"":"No project rows found. The import looks for a header row with Project, Description, Stakeholders and Corp Dev."; }catch(err){ dr.parsed=null; dr.err="Couldn't read that workbook: "+((err&&err.message)||err); } dr.rendered=false; renderDrawer(); return; }
   const rvp=e.target.dataset&&e.target.dataset.rv;
   if(rvp&&dr&&dr.rv){ const [k,i,f]=rvp.split("."); dr.rv[k][+i][f]=e.target.type==="checkbox"?e.target.checked:e.target.value;
