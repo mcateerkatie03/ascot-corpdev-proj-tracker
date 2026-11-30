@@ -307,10 +307,15 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
       ok("research copies a summarise prompt and opens Copilot", !!c && c.includes("SUMMARY") && c.includes("AM Best") && o.length === 1 && /m365\.cloud\.microsoft/.test(o[0]), c && c.slice(0, 40)); }
     await pr.click('.drawer-f [data-act="save-todo"]'); await pr.waitForTimeout(300);
     const added = (await docs(pr, "todos")).find(r => r.text === "AM Best Market Segment");
-    ok("research saved with kind and file ref", !!added && added.kind === "research" && added.publisher === "AM Best" && !!added.filePath && added.fileName === "ambest.pdf", added);
+    ok("research saved with kind, file ref and upload date", !!added && added.kind === "research" && added.publisher === "AM Best" && !!added.filePath && added.fileName === "ambest.pdf" && /^\d{4}-\d{2}-\d{2}$/.test(added.fileAt || ""), added);
     ok("file landed in storage", await pr.evaluate(p2 => !!(window.__mock.storage.research && window.__mock.storage.research[p2]), added.filePath));
     await pr.goto(BASE + "#research"); await pr.waitForTimeout(200);
     ok("both research items listed", (await pr.$$(".dev")).length === 2);
+    { const card = await pr.$(`.dev[data-id="${added.id}"]`);
+      ok("file card shows name, upload date and open/download", (await card.textContent()).includes("ambest.pdf") && (await card.textContent()).includes("uploaded") && !!(await card.$('[data-act="research-open"]')) && !!(await card.$('[data-act="research-download"]'))); }
+    { await pr.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
+      await pr.click(`.dev[data-id="${added.id}"] [data-act="research-open"]`); await pr.waitForTimeout(150);
+      ok("open from the card opens a signed url without opening the drawer", (await pr.evaluate(() => window.__opened)).length === 1 && !(await pr.$("#todoForm"))); }
     await pr.click('.fchip[data-act="rpub"][data-v="Conning"]'); await pr.waitForTimeout(150);
     ok("publisher filter narrows", (await pr.$$(".dev")).length === 1 && (await pr.textContent(".dev")).includes("Conning"));
     ok("no page errors on research", !pr.errs.length, pr.errs);
