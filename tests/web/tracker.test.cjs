@@ -29,6 +29,7 @@ const seed = [
   ["todos", "e1", { kind: "event", text: "Global town hall", type: "Town hall", date: dd(5), endDate: "", location: "London", notes: "", createdAt: now }],
   ["todos", "e2", { kind: "event", text: "Leadership offsite", type: "Offsite", date: dd(10), endDate: dd(12), createdAt: now }],
   ["todos", "e3", { kind: "event", text: "Thanksgiving", type: "Holiday", date: dd(60), createdAt: now }],
+  ["todos", "rs1", { kind: "research", text: "Q3 Reinsurance Outlook", publisher: "Conning", date: dd(-3), url: "https://example.com/report", summary: "Rates softening into 2027.", keyPoints: "Casualty flat\nProperty up 5%", data: "Property +5%", notes: "", fileName: "", filePath: "", createdAt: now }],
   ["meetings", "m" + LAST, { date: LAST, title: "Weekly meeting", summary: "Covered the sample projects.", source: "transcript", snapshot: [{ id: "p1", name: "Harbor Review", category: "Strategy", status: "Active", update: "- Draft out", description: "Review of the internal operating model" }] }],
   ["meetings", "m" + PREV, { date: PREV, title: "Weekly meeting", source: "import", snapshot: [] }],
 ];
@@ -242,7 +243,7 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const fp = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(fp);
   const back = XLSX.readFile(fp);
   ok("export file name", /^Corp_Dev_Project_List_As_of_11\.02\.26\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  ok("export sheets", back.SheetNames.join(",") === "Current,To-dos,Old Projects,Reminders,Key developments,Calendar,11.02.26,10.27.26", back.SheetNames);
+  ok("export sheets", back.SheetNames.join(",") === "Current,To-dos,Old Projects,Reminders,Key developments,Calendar,Market research,11.02.26,10.27.26", back.SheetNames);
   const curBack = XLSX.utils.sheet_to_json(back.Sheets.Current, { header: 1, defval: "" });
   ok("export keeps an empty category heading", curBack.some(r => r[0] === "Performance Benchmarking and Valuation"));
   const [pdf] = await Promise.all([p.waitForEvent("download"), p.click('.headacts [data-act="export-pdf"]')]);
@@ -291,6 +292,29 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   ok("key development edited", (await doc(p, "todos", "k2")).text === "Sample Re results beat");
   await p.fill("#dq", "regulation"); await p.waitForTimeout(50);
   ok("search", (await p.$$(".dev")).length === 1 && await p.evaluate(() => document.activeElement.id === "dq"));
+  // market research
+  { const pr = await page(b, {});
+    await pr.goto(BASE + "#research"); await pr.waitForTimeout(300);
+    ok("research card shows publisher and title", (await pr.textContent(".dev")).includes("Conning") && (await pr.textContent(".dev")).includes("Q3 Reinsurance Outlook"));
+    ok("research not counted as a to-do", !(await pr.$('.todo[data-id="rs1"]')));
+    await pr.evaluate(() => { window.__copied = null; window.__opened = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } } }); window.open = (u) => { window.__opened.push(u); return null; }; });
+    await pr.click('[data-act="new-research"]'); await pr.waitForSelector("#todoForm");
+    await pr.fill("#f_text", "AM Best Market Segment"); await pr.fill("#f_publisher", "AM Best");
+    await pr.setInputFiles("#f_rfile", { name: "ambest.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 sample") }); await pr.waitForTimeout(250);
+    ok("file attached shows download/remove", !!(await pr.$('[data-act="research-download"]')) && (await pr.inputValue("#f_filePath")).length > 0);
+    await pr.click('[data-act="research-copilot"]'); await pr.waitForTimeout(150);
+    { const c = await pr.evaluate(() => window.__copied), o = await pr.evaluate(() => window.__opened);
+      ok("research copies a summarise prompt and opens Copilot", !!c && c.includes("SUMMARY") && c.includes("AM Best") && o.length === 1 && /m365\.cloud\.microsoft/.test(o[0]), c && c.slice(0, 40)); }
+    await pr.click('.drawer-f [data-act="save-todo"]'); await pr.waitForTimeout(300);
+    const added = (await docs(pr, "todos")).find(r => r.text === "AM Best Market Segment");
+    ok("research saved with kind and file ref", !!added && added.kind === "research" && added.publisher === "AM Best" && !!added.filePath && added.fileName === "ambest.pdf", added);
+    ok("file landed in storage", await pr.evaluate(p2 => !!(window.__mock.storage.research && window.__mock.storage.research[p2]), added.filePath));
+    await pr.goto(BASE + "#research"); await pr.waitForTimeout(200);
+    ok("both research items listed", (await pr.$$(".dev")).length === 2);
+    await pr.click('.fchip[data-act="rpub"][data-v="Conning"]'); await pr.waitForTimeout(150);
+    ok("publisher filter narrows", (await pr.$$(".dev")).length === 1 && (await pr.textContent(".dev")).includes("Conning"));
+    ok("no page errors on research", !pr.errs.length, pr.errs);
+    await pr.close(); }
   // calendar
   await p.goto(BASE + "#week"); await p.waitForTimeout(300);
   ok("dashboard coming up: next 30 days only", (await p.textContent(".wkside")).includes("Global town hall") && (await p.textContent(".wkside")).includes("Leadership offsite") && !(await p.textContent(".wkside")).includes("Thanksgiving"));

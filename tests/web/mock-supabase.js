@@ -105,8 +105,18 @@
   }
 
   (window.__seed||[]).forEach(([t,id,doc])=>M.seed(t,id,doc));
+  M.storage = { research:{} };
   const client = {
     from: query,
+    storage: {
+      from(bucket){ const B = M.storage[bucket] = M.storage[bucket] || {};
+        return {
+          async upload(path, file, opts){ if(B[path] && !(opts&&opts.upsert)) return {data:null, error:{message:"The resource already exists"}}; B[path]={name:file&&file.name, size:file&&file.size, type:file&&file.type}; M.log.push({op:"upload", bucket, path}); return {data:{path}, error:null}; },
+          async createSignedUrl(path, exp){ return B[path] ? {data:{signedUrl:"https://mock.storage/"+bucket+"/"+encodeURIComponent(path)+"?exp="+exp}, error:null} : {data:null, error:{message:"Object not found"}}; },
+          async remove(paths){ (paths||[]).forEach(p=>delete B[p]); M.log.push({op:"remove", bucket, paths}); return {data:null, error:null}; }
+        };
+      }
+    },
     auth: {
       async getSession(){ return {data:{session: M.signedOut ? null : {user:{id:ME, user_metadata:M.userMeta}, access_token:"t"}}}; },
       async signInWithPassword(){ return {data:{session:{user:{id:ME, user_metadata:M.userMeta}}}, error:null}; },
