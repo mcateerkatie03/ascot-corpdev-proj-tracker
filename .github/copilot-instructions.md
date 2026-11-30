@@ -27,7 +27,7 @@ Tables `projects`, `todos`, `meetings` hold `{id text, doc jsonb, updated_at, up
 
 - **Project doc:** `name, category, quarter, status, stage, description, stakeholders, corpDev, update, updateDate, links[], closedAt, closedNote, order, categorySource ("claude"|"person"|"import"), categoryCorrected, categorySuggested, categoryReason, categoryCheck, createdInMeeting`.
 - **Statuses:** `STATUSES` = Active, Pending, Completed, Dropped. `OPEN` = Active, Pending. Completed and Dropped are the archive. `closedAt` is set when a project leaves `OPEN`.
-- **Categories:** `CATEGORIES` (five, fixed; the same list is in `transcript/core.ts`). `stage` only applies to External Growth Initiatives; `quarter` only to Quarterly Board Updates.
+- **Categories:** `CATEGORIES` (four, fixed): Strategy, Corporate Development, Stakeholder Relations, Performance Benchmarking and Valuation. In code, `EXTERNAL` is the category that carries an optional deal `stage` (Corporate Development) and `BOARD` is the category that carries a `quarter` label (Stakeholder Relations); change those two constants, not scattered strings, if the mapping moves.
 - **To-do doc:** `text, owner (initials), projectId, due, done, doneAt, notes, quote, meetingId, meetingDate`.
 - **Meeting doc:** id `m<YYYY-MM-DD>`; `date, title, summary, source ("transcript"|"import"|"manual"), snapshot[]` (the open projects plus any closed that day).
 - **Categories:** `categorySource`/`categoryCorrected` are kept on projects for history; there is no AI category suggestion now.

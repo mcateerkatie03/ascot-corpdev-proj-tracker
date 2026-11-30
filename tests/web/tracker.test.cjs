@@ -14,11 +14,11 @@ const dd = n => iso(new Date(now + n * DAY));
 const LAST = dd(-4), PREV = dd(-11);
 
 const seed = [
-  ["projects", "p1", { name: "Harbor Review", category: "Portfolio Growth Initiatives", description: "Review of the internal operating model", status: "Active", corpDev: "ZT / WL", stakeholders: "A. Example", update: "- Draft out\n- Next: review with A. Example", updateDate: LAST, createdAt: now - 60 * DAY }],
-  ["projects", "p2", { name: "Cell Partnership", category: "Strategy Refinement / Organic Growth Initiatives", description: "Reinsurance cell partnership with a sample partner", status: "Pending", corpDev: "WL", update: "- TBU", updateDate: PREV, createdAt: now - 90 * DAY }],
-  ["projects", "p3", { name: "Project Lantern", category: "External Growth Initiatives", description: "Small sample MGA", status: "Active", stage: "NDA signed", corpDev: "WL / ZT", update: "- NDA signed", updateDate: dd(-40), createdAt: now - 90 * DAY, categorySource: "claude" }],
-  ["projects", "p4", { name: "Town Hall Deck", category: "Other Projects", description: "Quarterly town hall slides", status: "Active", corpDev: "ZT", update: "- Finalising slides", updateDate: LAST, createdAt: now - 20 * DAY }],
-  ["projects", "p5", { name: "Old Sample Deal", category: "External Growth Initiatives", description: "Passed", status: "Dropped", closedAt: dd(-100), update: "- Killed" }],
+  ["projects", "p1", { name: "Harbor Review", category: "Strategy", description: "Review of the internal operating model", status: "Active", corpDev: "ZT / WL", stakeholders: "A. Example", update: "- Draft out\n- Next: review with A. Example", updateDate: LAST, createdAt: now - 60 * DAY }],
+  ["projects", "p2", { name: "Cell Partnership", category: "Corporate Development", description: "Reinsurance cell partnership with a sample partner", status: "Pending", corpDev: "WL", update: "- TBU", updateDate: PREV, createdAt: now - 90 * DAY }],
+  ["projects", "p3", { name: "Project Lantern", category: "Corporate Development", description: "Small sample MGA", status: "Active", stage: "NDA signed", corpDev: "WL / ZT", update: "- NDA signed", updateDate: dd(-40), createdAt: now - 90 * DAY, categorySource: "claude" }],
+  ["projects", "p4", { name: "Town Hall Deck", category: "Stakeholder Relations", description: "Quarterly town hall slides", status: "Active", corpDev: "ZT", update: "- Finalising slides", updateDate: LAST, createdAt: now - 20 * DAY }],
+  ["projects", "p5", { name: "Old Sample Deal", category: "Corporate Development", description: "Passed", status: "Dropped", closedAt: dd(-100), update: "- Killed" }],
   ["todos", "t1", { text: "Send draft to A. Example", owner: "ZT", projectId: "p1", due: dd(2), done: false, meetingId: "m" + LAST, meetingDate: LAST, createdAt: now - 4 * DAY }],
   ["todos", "t2", { text: "Chase partner for proposal", owner: "WL", projectId: "p2", due: dd(-1), done: false, meetingId: "m" + PREV, meetingDate: PREV, createdAt: now - 11 * DAY }],
   ["todos", "t3", { text: "Book room", owner: "ZT", projectId: "p4", due: dd(20), done: false, meetingDate: LAST, createdAt: now - 4 * DAY }],
@@ -29,7 +29,7 @@ const seed = [
   ["todos", "e1", { kind: "event", text: "Global town hall", type: "Town hall", date: dd(5), endDate: "", location: "London", notes: "", createdAt: now }],
   ["todos", "e2", { kind: "event", text: "Leadership offsite", type: "Offsite", date: dd(10), endDate: dd(12), createdAt: now }],
   ["todos", "e3", { kind: "event", text: "Thanksgiving", type: "Holiday", date: dd(60), createdAt: now }],
-  ["meetings", "m" + LAST, { date: LAST, title: "Weekly meeting", summary: "Covered the sample projects.", source: "transcript", snapshot: [{ id: "p1", name: "Harbor Review", category: "Portfolio Growth Initiatives", status: "Active", update: "- Draft out", description: "Review of the internal operating model" }] }],
+  ["meetings", "m" + LAST, { date: LAST, title: "Weekly meeting", summary: "Covered the sample projects.", source: "transcript", snapshot: [{ id: "p1", name: "Harbor Review", category: "Strategy", status: "Active", update: "- Draft out", description: "Review of the internal operating model" }] }],
   ["meetings", "m" + PREV, { date: PREV, title: "Weekly meeting", source: "import", snapshot: [] }],
 ];
 
@@ -66,7 +66,7 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const tiles = await p.$$eval(".tile b", x => x.map(e => e.textContent));
   ok("tiles: 3 active, 1 pending, 3 open to-dos, 2 updated", tiles.join(",") === "3,1,3,2", tiles);
   const heads = await p.$$eval("tr.cathead td", x => x.map(e => e.textContent.replace(/\s*\(\d+\)/, "").trim()));
-  ok("all five categories, in order, even when empty", heads.join("|") === "Portfolio Growth Initiatives|Strategy Refinement / Organic Growth Initiatives|External Growth Initiatives|Quarterly Board Updates|Other Projects", heads);
+  ok("all four categories, in order, even when empty", heads.join("|") === "Strategy|Corporate Development|Stakeholder Relations|Performance Benchmarking and Valuation", heads);
   ok("description shown on the dashboard", (await p.textContent('tr[data-id="p1"] td.desc')).includes("Review of the internal operating model"));
   ok("dropped project not on the dashboard", !(await p.$('tr[data-id="p5"]')));
   ok("updated tag on p1", !!(await p.$('tr[data-id="p1"] .tag.upd')));
@@ -146,13 +146,13 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
 
   // ---- Project editor
   await p.click('tr[data-id="p3"] .morebtn'); await p.waitForSelector("#projectForm");
-  ok("stage field visible for external", await p.isVisible("#stageWrap"));
-  ok("quarter hidden for external", !(await p.isVisible("#quarterWrap")));
-  await p.selectOption("#f_category", "Portfolio Growth Initiatives");
+  ok("stage field visible for corp dev", await p.isVisible("#stageWrap"));
+  ok("quarter hidden for corp dev", !(await p.isVisible("#quarterWrap")));
+  await p.selectOption("#f_category", "Strategy");
   ok("stage hides when category changes", !(await p.isVisible("#stageWrap")));
   await p.click('.drawer-f [data-act="save-project"]'); await p.waitForTimeout(200);
   let p3 = await doc(p, "projects", "p3");
-  ok("category correction recorded for a Claude category", p3.category === "Portfolio Growth Initiatives" && p3.categoryCorrected === true && p3.categorySuggested === "External Growth Initiatives" && p3.stage === "", p3);
+  ok("category correction recorded for a Claude category", p3.category === "Strategy" && p3.categoryCorrected === true && p3.categorySuggested === "Corporate Development" && p3.stage === "", p3);
 
   await p.click('tr[data-id="p4"] .morebtn'); await p.waitForSelector("#projectForm");
   ok("project to-dos listed in drawer", (await p.$$("#projectForm .todo")).length === 1);
@@ -162,8 +162,8 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const p4 = await doc(p, "projects", "p4");
   ok("completed project gets a closed date", p4.status === "Completed" && !!p4.closedAt, p4);
   await p.goto(BASE + "#archive"); await p.waitForTimeout(300);
-  ok("archive shows each project's category", (await p.textContent('tr[data-id="p5"]')).includes("External growth"));
-  await p.click('.fchip[data-act="acat"][data-v="Other Projects"]');
+  ok("archive shows each project's category", (await p.textContent('tr[data-id="p5"]')).includes("Corp Dev"));
+  await p.click('.fchip[data-act="acat"][data-v="Stakeholder Relations"]');
   ok("archive category filter", (await p.$$eval("tbody tr[data-id]", x => x.map(e => e.dataset.id).join(","))) === "p4");
   await p.click('.fchip[data-act="acat"][data-v="all"]');
   ok("archive lists completed and dropped", (await p.$$eval("tbody tr[data-id]", x => x.map(e => e.dataset.id).sort().join(","))) === "p4,p5");
@@ -230,7 +230,7 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   await p.click('[data-act="wb-save"]'); await p.waitForTimeout(800);
   const IP = await docs(p, "projects"), IM = await docs(p, "meetings");
   const by = n => IP.find(x => x.name === n) || {};
-  ok("categories carried down", by("Beta Tracking").category === "Portfolio Growth Initiatives" && by("Delta MGA").category === "External Growth Initiatives" && by("Town Hall").category === "Other Projects");
+  ok("categories carried down", by("Beta Tracking").category === "Strategy" && by("Delta MGA").category === "Corporate Development" && by("Town Hall").category === "");
   ok("statuses from the update text", by("Alpha Plan").status === "Active" && by("Beta Tracking").status === "Pending" && by("Gamma Cell").status === "Pending" && by("Town Hall").status === "Pending");
   ok("old projects archived", by("Old One").status === "Completed" && by("Old Two").status === "Dropped");
   ok("corp dev spacing normalised", by("Alpha Plan").corpDev === "WL / ZT");
@@ -244,7 +244,7 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   ok("export file name", /^Corp_Dev_Project_List_As_of_11\.02\.26\.xlsx$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   ok("export sheets", back.SheetNames.join(",") === "Current,To-dos,Old Projects,Reminders,Key developments,Calendar,11.02.26,10.27.26", back.SheetNames);
   const curBack = XLSX.utils.sheet_to_json(back.Sheets.Current, { header: 1, defval: "" });
-  ok("export keeps the empty board category heading", curBack.some(r => r[0] === "Quarterly Board Updates"));
+  ok("export keeps an empty category heading", curBack.some(r => r[0] === "Performance Benchmarking and Valuation"));
   const [pdf] = await Promise.all([p.waitForEvent("download"), p.click('.headacts [data-act="export-pdf"]')]);
   const pdfPath = path.join(OUT, pdf.suggestedFilename()); await pdf.saveAs(pdfPath);
   ok("pdf export file name", /^Corp_Dev_Projects_\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf.suggestedFilename()), pdf.suggestedFilename());

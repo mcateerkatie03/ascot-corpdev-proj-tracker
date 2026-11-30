@@ -393,14 +393,15 @@ label.chk input{margin-top:3px}
 <script>
 "use strict";
 /* ---------- constants ---------- */
-const CATEGORIES = ["Portfolio Growth Initiatives","Strategy Refinement / Organic Growth Initiatives","External Growth Initiatives","Quarterly Board Updates","Other Projects"];
-const CAT_SHORT = {"Portfolio Growth Initiatives":"Portfolio growth","Strategy Refinement / Organic Growth Initiatives":"Strategy / organic","External Growth Initiatives":"External growth","Quarterly Board Updates":"Board updates","Other Projects":"Other"};
+const CATEGORIES = ["Strategy","Corporate Development","Stakeholder Relations","Performance Benchmarking and Valuation"];
+const CAT_SHORT = {"Strategy":"Strategy","Corporate Development":"Corp Dev","Stakeholder Relations":"Stakeholder rel.","Performance Benchmarking and Valuation":"Benchmarking & valuation"};
 const NO_CAT = "Not categorised";
 const STATUSES = ["Active","Pending","Completed","Dropped"];
 const OPEN = ["Active","Pending"];
 const STATUS_HELP = {Active:"Ongoing",Pending:"No update, or waiting on someone else",Completed:"Finished or sent out; comes off the list",Dropped:"Started but taken off the list without finishing"};
-const STAGES = ["Screening","NDA signed","LOI","Diligence","Closed","On hold","Dead"];   // deal stage: External Growth projects only
-const EXTERNAL = "External Growth Initiatives", BOARD = "Quarterly Board Updates";
+const STAGES = ["Screening","NDA signed","LOI","Diligence","Closed","On hold","Dead"];   // deal stage: Corporate Development projects only
+// EXTERNAL = the growth category that carries an optional deal stage; BOARD = the category that carries a board-materials quarter label
+const EXTERNAL = "Corporate Development", BOARD = "Stakeholder Relations";
 const PROJECT_FIELDS = ["name","category","quarter","status","stage","description","stakeholders","corpDev","update","links"];
 const TODO_FIELDS = ["person","text","topic","type","date","endDate","location","owner","projectId","due","time","with","done","notes"];
 const FIELD_LABELS = {name:"Project",category:"Category",quarter:"Quarter",status:"Status",stage:"Deal stage",description:"Description",stakeholders:"Stakeholders",corpDev:"Corp Dev",update:"Weekly update",links:"Links",
@@ -1003,7 +1004,7 @@ function projectFormHTML(dr){
       <label class="f full">Project<input type="text" id="f_name" value="${esc(p.name||"")}" placeholder="Project name"></label>
       <label class="f">Category${sel("f_category",CATEGORIES,cat,NO_CAT)}</label>
       <label class="f">Status${sel("f_status",STATUSES.map(s=>[s,`${s}: ${STATUS_HELP[s]}`]),p.status||"Active")}</label>
-      <label class="f" id="quarterWrap"${cat===BOARD?"":" hidden"}>Board quarter <em>(e.g. Q4 '26)</em><input type="text" id="f_quarter" value="${esc(p.quarter||"")}"></label>
+      <label class="f" id="quarterWrap"${cat===BOARD?"":" hidden"}>Board materials quarter <em>(optional, e.g. Q4 '26)</em><input type="text" id="f_quarter" value="${esc(p.quarter||"")}"></label>
       <label class="f" id="stageWrap"${cat===EXTERNAL?"":" hidden"}>Deal stage <em>(optional)</em>${sel("f_stage",STAGES,p.stage||"","None")}</label>
       <label class="f full">Description <em>(a line or two on what the project is; shown on the dashboard)</em><textarea id="f_description" rows="3">${esc(p.description||"")}</textarea></label>
       <label class="f">Stakeholders<input type="text" id="f_stakeholders" value="${esc(p.stakeholders||"")}" placeholder="J. Zaffino, M. Amen"></label>
@@ -1364,7 +1365,7 @@ function copilotPrompt(date, transcript){
     `1. PROJECT UPDATES - for each existing project discussed, a one or two line update and whether it is now Active or Pending. Existing open projects:`,
     open||"(none yet)",
     ``,
-    `2. NEW PROJECTS - projects discussed that are not listed, each with a suggested category (Portfolio Growth Initiatives; Strategy Refinement / Organic Growth Initiatives; External Growth Initiatives; Quarterly Board Updates; Other Projects) and a one line description.`,
+    `2. NEW PROJECTS - projects discussed that are not listed, each with a suggested category and a one line description. Categories: Strategy (internal or strategic consulting work); Corporate Development (specific growth initiatives, including organic opportunities where appropriate); Stakeholder Relations (board materials, investor and stakeholder communications); Performance Benchmarking and Valuation (peer benchmarking, comparables, valuation work).`,
     `3. TAKE OFF THE LIST - projects the meeting said are complete or dropped.`,
     `4. TO-DOS - action items for the coming week, each with a due date if one was given.`,
     `5. REMINDERS - people to follow up with (name, and what about).`,
@@ -1389,8 +1390,11 @@ async function copyForCopilot(){
 
 /* ---------- workbook import (.xlsx) ---------- */
 function normCategory(s){ s=String(s||"").toLowerCase(); if(!s.trim()) return "";
-  if(/portfolio/.test(s)) return CATEGORIES[0]; if(/strategy refinement|organic/.test(s)) return CATEGORIES[1]; if(/external|m&a/.test(s)) return CATEGORIES[2];
-  if(/board/.test(s)) return CATEGORIES[3]; if(/other/.test(s)) return CATEGORIES[4]; return ""; }
+  if(/benchmark|valuation|comparab|\bcomps?\b|\bpeer/.test(s)) return CATEGORIES[3];
+  if(/board|stakeholder|investor|town ?hall/.test(s)) return CATEGORIES[2];
+  if(/strateg|portfolio|consult|internal|operating model/.test(s)) return CATEGORIES[0];
+  if(/external|m&a|acquisit|invest|\bmga\b|minority|majority|joint venture|\bjv\b|organic|develop|growth/.test(s)) return CATEGORIES[1];
+  return ""; }
 const cleanCell = v => String(v??"").replace(/\r/g,"").split("\n").map(l=>l.trimEnd()).join("\n").trim().replace(/^-\s*$/,"");
 function dateFrom(s){ s=String(s||""); let m=s.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/); if(!m) return "";
   let y=+m[3]; if(y<100) y+=2000; const mo=+m[1], d=+m[2]; if(mo<1||mo>12||d<1||d>31) return ""; return `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`; }
