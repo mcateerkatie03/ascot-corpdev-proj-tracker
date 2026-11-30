@@ -14,7 +14,7 @@ const dd = n => iso(new Date(now + n * DAY));
 const LAST = dd(-4), PREV = dd(-11);
 
 const seed = [
-  ["projects", "p1", { name: "Harbor Review", category: "Strategy", description: "Review of the internal operating model", status: "Active", corpDev: "ZT / WL", stakeholders: "A. Example", update: "- Draft out\n- Next: review with A. Example", updateDate: LAST, createdAt: now - 60 * DAY }],
+  ["projects", "p1", { name: "Harbor Review", category: "Strategy", description: "Review of the internal operating model", status: "Active", deadline: dd(20), corpDev: "ZT / WL", stakeholders: "A. Example", update: "- Draft out\n- Next: review with A. Example", updateDate: LAST, createdAt: now - 60 * DAY }],
   ["projects", "p2", { name: "Cell Partnership", category: "Corporate Development", description: "Reinsurance cell partnership with a sample partner", status: "Pending", corpDev: "WL", update: "- TBU", updateDate: PREV, createdAt: now - 90 * DAY }],
   ["projects", "p3", { name: "Project Lantern", category: "Corporate Development", description: "Small sample MGA", status: "Active", stage: "NDA signed", corpDev: "WL / ZT", update: "- NDA signed", updateDate: dd(-40), createdAt: now - 90 * DAY, categorySource: "claude" }],
   ["projects", "p4", { name: "Town Hall Deck", category: "Stakeholder Relations", description: "Quarterly town hall slides", status: "Active", corpDev: "ZT", update: "- Finalising slides", updateDate: LAST, createdAt: now - 20 * DAY }],
@@ -151,9 +151,12 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   ok("quarter hidden for corp dev", !(await p.isVisible("#quarterWrap")));
   await p.selectOption("#f_category", "Strategy");
   ok("stage hides when category changes", !(await p.isVisible("#stageWrap")));
+  ok("project editor has a deadline field", !!(await p.$("#f_deadline")));
+  await p.fill("#f_deadline", dd(30));
   await p.click('.drawer-f [data-act="save-project"]'); await p.waitForTimeout(200);
   let p3 = await doc(p, "projects", "p3");
   ok("category correction recorded for a Claude category", p3.category === "Strategy" && p3.categoryCorrected === true && p3.categorySuggested === "Corporate Development" && p3.stage === "", p3);
+  ok("project deadline saved", p3.deadline === dd(30), p3);
 
   await p.click('tr[data-id="p4"] .morebtn'); await p.waitForSelector("#projectForm");
   ok("project to-dos listed in drawer", (await p.$$("#projectForm .todo")).length === 1);
@@ -350,13 +353,16 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const evIcs = fs.readFileSync(await evDl.path(), "utf8");
   ok("event calendar file is an all-day event", evIcs.includes("DTSTART;VALUE=DATE:" + dd(40).replace(/-/g, "")) && evIcs.includes("SUMMARY:Strategy day") && evIcs.includes("LOCATION:All offices"));
   await p.click('.drawer-h [data-act="close"]');
-  // project deadlines (dated to-dos) auto-surface on the calendar
+  // project deadlines auto-surface on the calendar (click opens the project)
   await p.evaluate(m => { S.calMonth = m; render(); }, dd(20).slice(0, 7));
-  ok("project deadline shows on the calendar grid", !!(await p.$('.calgrid .ev.dl[data-id="t3"]')));
-  ok("deadline carries the project name", (await p.textContent('.calgrid .ev[data-id="t3"]')).includes("Town Hall Deck"));
+  ok("project deadline shows on the calendar grid", !!(await p.$('.calgrid .ev.dl[data-id="p1"]')));
+  ok("deadline shows the project name", (await p.textContent('.calgrid .ev[data-id="p1"]')).includes("Harbor Review"));
   ok("deadlines filter chip present", !!(await p.$('.fchip[data-act="etype"][data-v="deadlines"]')));
   await p.click('.fchip[data-act="etype"][data-v="deadlines"]'); await p.waitForTimeout(100);
-  ok("deadlines-only hides events, keeps the to-do", !(await p.$(".calgrid .ev:not(.dl)")) && !!(await p.$('.calgrid .ev.dl[data-id="t3"]')));
+  ok("deadlines-only hides events, keeps the project deadline", !(await p.$(".calgrid .ev:not(.dl)")) && !!(await p.$('.calgrid .ev.dl[data-id="p1"]')));
+  await p.click('.calgrid .ev.dl[data-id="p1"]'); await p.waitForSelector("#projectForm");
+  ok("clicking a deadline opens the project", (await p.inputValue("#f_name")) === "Harbor Review");
+  await p.click('.drawer-h [data-act="close"]');
   await p.click('.fchip[data-act="etype"][data-v="all"]'); await p.waitForTimeout(100);
   await p.evaluate(m => { S.calMonth = m; render(); }, dd(40).slice(0, 7));
   await p.click('.fchip[data-act="etype"][data-v="Holiday"]');

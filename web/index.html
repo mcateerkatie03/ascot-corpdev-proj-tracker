@@ -415,9 +415,9 @@ const STATUS_HELP = {Active:"Ongoing",Pending:"No update, or waiting on someone 
 const STAGES = ["Screening","NDA signed","LOI","Diligence","Closed","On hold","Dead"];   // deal stage: Corporate Development projects only
 // EXTERNAL = the growth category that carries an optional deal stage; BOARD = the category that carries a board-materials quarter label
 const EXTERNAL = "Corporate Development", BOARD = "Stakeholder Relations";
-const PROJECT_FIELDS = ["name","category","quarter","status","stage","description","stakeholders","corpDev","update","links"];
+const PROJECT_FIELDS = ["name","category","quarter","status","stage","deadline","description","stakeholders","corpDev","update","links"];
 const TODO_FIELDS = ["person","text","topic","type","date","endDate","location","owner","projectId","due","time","with","done","notes","publisher","url","summary","keyPoints","data","filePath","fileName","fileAt"];
-const FIELD_LABELS = {name:"Project",category:"Category",quarter:"Quarter",status:"Status",stage:"Deal stage",description:"Description",stakeholders:"Stakeholders",corpDev:"Corp Dev",update:"Weekly update",links:"Links",
+const FIELD_LABELS = {name:"Project",category:"Category",quarter:"Quarter",status:"Status",stage:"Deal stage",deadline:"Deadline",description:"Description",stakeholders:"Stakeholders",corpDev:"Corp Dev",update:"Weekly update",links:"Links",
   person:"Follow up with",text:"Name",topic:"Topic",type:"Type",date:"Date",endDate:"End date",location:"Location",owner:"Owner",projectId:"Project",due:"Date",time:"Time",with:"With",done:"Done",notes:"Description",closedAt:"Closed",updateDate:"Update date",
   publisher:"Publisher",url:"Source link",summary:"Summary",keyPoints:"Key points",data:"Data",filePath:"File",fileName:"File",fileAt:"File uploaded"};
 const LONG_FIELDS = ["description","update","notes"];
@@ -829,13 +829,13 @@ const tcls = t => "et-"+String(EVENT_TYPES.includes(t)?t:"Other").replace(/\s+/g
 const evEnd = e => e.endDate && e.endDate>e.date ? e.endDate : e.date;
 const evOn = (e,d) => e.date<=d && d<=evEnd(e);
 function evWhen(e){ return fmtDate(e.date)+(e.endDate&&e.endDate>e.date?` to ${fmtDate(e.endDate)}`:""); }
-// Open, dated to-dos shown on the calendar as project deadlines (auto-surfaced; no re-entry)
-function dueTodoEvents(){ return S.todos.filter(t=>!t.done && /^\d{4}-\d{2}-\d{2}$/.test(String(t.due||""))).map(t=>{ const p=t.projectId&&projById(t.projectId); return {id:t.id, date:t.due, endDate:"", text:(p?`${p.name}: `:"")+(t.text||"To-do"), type:todoType(t), _dl:true}; }); }
+// Projects that have a deadline date, shown on the calendar (click opens the project)
+function projectDeadlineEvents(){ return S.projects.filter(p=>/^\d{4}-\d{2}-\d{2}$/.test(String(p.deadline||""))).map(p=>({id:p.id, date:p.deadline, endDate:"", text:p.name||"Project", type:CAT_SHORT[catOf(p)]||catOf(p), _dl:true, _act:"open-project"})); }
 function comingUpHTML(){
   const today=TODAY(), until=addDays(today,30);
-  const list=[...S.events.filter(e=>evEnd(e)>=today && e.date<=until), ...dueTodoEvents().filter(e=>e.date>=today && e.date<=until)].sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
+  const list=[...S.events.filter(e=>evEnd(e)>=today && e.date<=until), ...projectDeadlineEvents().filter(e=>e.date>=today && e.date<=until)].sort((a,b)=>a.date.localeCompare(b.date)).slice(0,8);
   if(!list.length) return `<p class="t2">Nothing on the calendar. <a href="#calendar">Open the calendar</a></p>`;
-  return `<ul class="mlist">${list.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(fmtDate(e.date))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.endDate&&e.endDate>e.date?` &middot; to ${esc(fmtDate(e.endDate))}`:""}${e.location?` &middot; ${esc(e.location)}`:""}`}</p></div></li>`).join("")}</ul>`;
+  return `<ul class="mlist">${list.map(e=>`<li class="click" data-act="${e._act||"open-todo"}" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(fmtDate(e.date))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.endDate&&e.endDate>e.date?` &middot; to ${esc(fmtDate(e.endDate))}`:""}${e.location?` &middot; ${esc(e.location)}`:""}`}</p></div></li>`).join("")}</ul>`;
 }
 function monthStr(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
 function renderCalendar(){
@@ -843,20 +843,20 @@ function renderCalendar(){
   const first=new Date(y,m-1,1), daysIn=new Date(y,m,0).getDate(), lead=first.getDay(), weeks=Math.ceil((lead+daysIn)/7);
   const today=TODAY(), monthStart=`${ym}-01`, monthEnd=`${ym}-${String(daysIn).padStart(2,"0")}`;
   const evs=(S.etype==="deadlines")?[]:S.events.filter(e=>S.etype==="all"||(e.type||"Other")===S.etype).sort((a,b)=>a.date.localeCompare(b.date)||String(a.text).localeCompare(String(b.text)));
-  const dls=(S.etype==="all"||S.etype==="deadlines")?dueTodoEvents().sort((a,b)=>a.date.localeCompare(b.date)):[];
+  const dls=(S.etype==="all"||S.etype==="deadlines")?projectDeadlineEvents().sort((a,b)=>a.date.localeCompare(b.date)):[];
   const inMonth=e=>e.date<=monthEnd && evEnd(e)>=monthStart;
   let cells="";
   for(let i=0;i<weeks*7;i++){ const d=new Date(y,m-1,1-lead+i), ds=iso(d), out=d.getMonth()!==m-1, wk=d.getDay()===0||d.getDay()===6;
     const on=[...evs.filter(e=>evOn(e,ds)), ...dls.filter(e=>e.date===ds)];
     cells+=`<div class="day${out?" out":""}${wk&&!out?" wkend":""}${ds===today?" today":""}" aria-label="${esc(d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}"><span class="dn">${d.getDate()}</span>
-      ${on.slice(0,3).map(e=>`<button type="button" class="ev ${e._dl?"dl":tcls(e.type)}${!e._dl&&e.date<ds?" cont":""}" data-act="open-todo" data-id="${esc(e.id)}" title="${esc(e.text)} (${e._dl?"Deadline"+(e.type&&e.type!=="Task"?", "+esc(e.type):""):esc(e.type||"Other")+", "+esc(evWhen(e))})">${e._dl?"&#9873; ":""}${!e._dl&&e.date<ds&&i%7!==0?"&hellip; ":""}${esc(e.text)}</button>`).join("")}
+      ${on.slice(0,3).map(e=>`<button type="button" class="ev ${e._dl?"dl":tcls(e.type)}${!e._dl&&e.date<ds?" cont":""}" data-act="${e._act||"open-todo"}" data-id="${esc(e.id)}" title="${esc(e.text)} (${e._dl?"Deadline"+(e.type&&e.type!=="Task"?", "+esc(e.type):""):esc(e.type||"Other")+", "+esc(evWhen(e))})">${e._dl?"&#9873; ":""}${!e._dl&&e.date<ds&&i%7!==0?"&hellip; ":""}${esc(e.text)}</button>`).join("")}
       ${on.length>3?`<span class="evmore">+${on.length-3} more</span>`:""}</div>`; }
   const month=[...evs.filter(inMonth), ...dls.filter(e=>e.date>=monthStart&&e.date<=monthEnd)].sort((a,b)=>a.date.localeCompare(b.date)||String(a.text).localeCompare(String(b.text)));
   const label=first.toLocaleDateString("en-GB",{month:"long",year:"numeric"});
   const chip=(v,l,n)=>`<button type="button" class="fchip" data-act="etype" data-v="${esc(v)}" aria-pressed="${S.etype===v}">${v==="all"?"":`<span class="sw ${v==="deadlines"?"dlmark":tcls(v)}" style="width:8px;height:8px;background:currentColor;display:inline-block"></span>`}${esc(l)}<b>${n}</b></button>`;
-  const allEv=S.events.filter(inMonth), allDl=dueTodoEvents().filter(e=>e.date>=monthStart&&e.date<=monthEnd), all=allEv;
+  const allEv=S.events.filter(inMonth), allDl=projectDeadlineEvents().filter(e=>e.date>=monthStart&&e.date<=monthEnd), all=allEv;
   return `
-  <section class="pagehead"><div><h2 class="action-title">Calendar</h2><p class="sub">Company-wide events and holidays (town halls, strategy days, offsites, conferences, board meetings), plus project deadlines pulled automatically from your dated to-dos (shown in pink). Add events here; add deadlines by giving a to-do a due date.</p></div>
+  <section class="pagehead"><div><h2 class="action-title">Calendar</h2><p class="sub">Company-wide events and holidays (town halls, strategy days, offsites, conferences, board meetings), plus project deadlines (shown in pink). Add events here; a project's deadline appears automatically once you set one on the project.</p></div>
     <div class="headacts"><button class="btn accent" data-act="import-tr">Meeting &#8594; Copilot</button></div></section>
   <form class="addev" id="addEvForm" aria-label="Add an event"><label>Event<input type="text" id="ne_text" placeholder="e.g. Global town hall"></label><label>Type${sel("ne_type",EVENT_TYPES,"Town hall")}</label>
     <label>Date<input type="date" id="ne_date" value=""></label><label>End date <span class="t2" style="font-weight:normal">(if more than a day)</span><input type="date" id="ne_end"></label><button class="btn primary">Add event</button></form>
@@ -864,7 +864,7 @@ function renderCalendar(){
   <div class="fchips" role="group" aria-label="Event type">${chip("all","All types",allEv.length+allDl.length)}${EVENT_TYPES.map(t=>chip(t,t,all.filter(e=>(e.type||"Other")===t).length)).filter((c,i)=>all.some(e=>(e.type||"Other")===EVENT_TYPES[i])||S.etype===EVENT_TYPES[i]).join("")}${(allDl.length||S.etype==="deadlines")?chip("deadlines","Deadlines",allDl.length):""}</div>
   <div class="calgrid" role="grid" aria-label="${esc(label)}">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<div class="dow">${d}</div>`).join("")}${cells}</div>
   <div class="evlegend" aria-hidden="true">${EVENT_TYPES.map(t=>`<span class="${tcls(t)}"><i></i><span style="color:var(--ink)">${esc(t)}</span></span>`).join("")}</div>
-  <section><h3 class="sec">${esc(label)} <span class="n">${month.length}</span></h3>${month.length?`<ul class="mlist agenda">${month.map(e=>`<li class="click" data-act="open-todo" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(e._dl?fmtDate(e.date):evWhen(e))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.location?` &middot; ${esc(e.location)}`:""}${e.notes?` &middot; ${esc(e.notes)}`:""}`}</p></div></li>`).join("")}</ul>`:`<p class="t2">Nothing on the calendar this month.</p>`}</section>`;
+  <section><h3 class="sec">${esc(label)} <span class="n">${month.length}</span></h3>${month.length?`<ul class="mlist agenda">${month.map(e=>`<li class="click" data-act="${e._act||"open-todo"}" data-id="${esc(e.id)}" tabindex="0"><span class="d">${esc(e._dl?fmtDate(e.date):evWhen(e))}</span><div><p><b>${esc(e.text)}</b></p><p class="meta">${e._dl?`<span class="dlmark">&#9873;</span> Deadline${e.type&&e.type!=="Task"?` &middot; ${esc(e.type)}`:""}`:`<span class="${tcls(e.type)}">&#9632;</span> ${esc(e.type||"Other")}${e.location?` &middot; ${esc(e.location)}`:""}${e.notes?` &middot; ${esc(e.notes)}`:""}`}</p></div></li>`).join("")}</ul>`:`<p class="t2">Nothing on the calendar this month.</p>`}</section>`;
 }
 function eventFormHTML(dr,t){
   return `${drHead("Calendar event", esc(t.text||"Event"), dr.id?savedLine(t):"")}
@@ -1124,6 +1124,7 @@ function projectFormHTML(dr){
       <label class="f full">Project<input type="text" id="f_name" value="${esc(p.name||"")}" placeholder="Project name"></label>
       <label class="f">Category${sel("f_category",CATEGORIES,cat,NO_CAT)}</label>
       <label class="f">Status${sel("f_status",STATUSES.map(s=>[s,`${s}: ${STATUS_HELP[s]}`]),p.status||"Active")}</label>
+      <label class="f">Deadline <em>(optional; shows on the calendar)</em><input type="date" id="f_deadline" value="${esc(p.deadline||"")}"></label>
       <label class="f" id="quarterWrap"${cat===BOARD?"":" hidden"}>Board materials quarter <em>(optional, e.g. Q4 '26)</em><input type="text" id="f_quarter" value="${esc(p.quarter||"")}"></label>
       <label class="f" id="stageWrap"${cat===EXTERNAL?"":" hidden"}>Deal stage <em>(optional)</em>${sel("f_stage",STAGES,p.stage||"","None")}</label>
       <label class="f full">Description <em>(a line or two on what the project is; shown on the dashboard)</em><textarea id="f_description" rows="3">${esc(p.description||"")}</textarea></label>
@@ -1147,7 +1148,7 @@ function linkRowsHTML(ls){ return (ls||[]).map((l,i)=>`<div class="linkrow"><inp
 function readLinks(){ const dr=S.drawer; if(!dr||!dr.links) return; document.querySelectorAll("#linkRows [data-li]").forEach(e=>{ const i=+e.dataset.li; if(dr.links[i]) dr.links[i][e.dataset.lf]=e.value; }); }
 function projectFormValues(){
   readLinks(); const category=val("f_category");
-  return {name:val("f_name"), category, quarter:category===BOARD?val("f_quarter"):"", status:val("f_status")||"Active", stage:category===EXTERNAL?val("f_stage"):"",
+  return {name:val("f_name"), category, quarter:category===BOARD?val("f_quarter"):"", status:val("f_status")||"Active", stage:category===EXTERNAL?val("f_stage"):"", deadline:val("f_deadline"),
     description:val("f_description"), stakeholders:val("f_stakeholders"), corpDev:val("f_corpDev"), update:val("f_update"),
     links:(S.drawer.links||[]).map(l=>({label:(l.label||"").trim(), url:(l.url||"").trim()})).filter(l=>l.url)};
 }
