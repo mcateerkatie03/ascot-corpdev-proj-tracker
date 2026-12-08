@@ -718,7 +718,8 @@ function commitInline(cancel){
 function projectTableHTML(list, {grouped, archive, noDate, noEdit}={}){
   if(!list.length) return `<div class="empty"><p>No projects match.</p></div>`;
   const cats=[...CATEGORIES, NO_CAT];
-  const sorted=[...list].sort((a,b)=>cats.indexOf(catOf(a))-cats.indexOf(catOf(b)) || String(a.quarter||"").localeCompare(String(b.quarter||"")) || (a.order??1e9)-(b.order??1e9) || String(a.name).localeCompare(String(b.name)));
+  const lu=p=>String(p.updateDate||"");
+  const sorted=[...list].sort((a,b)=>cats.indexOf(catOf(a))-cats.indexOf(catOf(b)) || lu(b).localeCompare(lu(a)) || String(b._v||"").localeCompare(String(a._v||"")) || String(a.name).localeCompare(String(b.name)));
   const row = p => noEdit ? `<tr class="click" data-act="open-project" data-id="${esc(p.id)}" tabindex="0">
     <td><div class="t1">${esc(p.name)}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}${deadlineTag(p)}
       ${p.description?`<div class="t2 mob">${esc(p.description)}</div>`:""}</td>
