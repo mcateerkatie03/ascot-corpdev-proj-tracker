@@ -146,6 +146,19 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
   const t1 = await doc(p, "todos", "t1");
   ok("to-do ticked done", t1.done === true && !!t1.doneAt, t1);
 
+  // ---- Projects tab: sort each section by last updated, toggle direction
+  { const ps = await page(b, { hash: "#projects" });
+    const order = () => ps.$$eval("tbody tr", rows => { let cat = ""; const out = []; for (const r of rows) { if (r.classList.contains("cathead")) cat = r.textContent.trim().split(" (")[0]; else if (r.dataset.id) out.push(cat + ":" + r.dataset.id); } return out; });
+    ok("last-updated sort toggle present, newest first by default", !!(await ps.$('th [data-act="psort"]')) && (await ps.evaluate(() => S.psort)) === "desc");
+    const desc = await order();
+    ok("newest-first within a section", desc.indexOf("Corporate Development:p2") < desc.indexOf("Corporate Development:p3"), desc);
+    await ps.click('[data-act="psort"]'); await ps.waitForTimeout(100);
+    ok("clicking the arrow flips to oldest first", (await ps.evaluate(() => S.psort)) === "asc");
+    const asc = await order();
+    ok("oldest-first within a section after toggle", asc.indexOf("Corporate Development:p3") < asc.indexOf("Corporate Development:p2"), asc);
+    ok("no page errors on projects sort", !ps.errs.length, ps.errs);
+    await ps.close(); }
+
   // ---- Project editor
   await p.click('tr[data-id="p3"] .morebtn'); await p.waitForSelector("#projectForm");
   ok("stage field visible for corp dev", await p.isVisible("#stageWrap"));

@@ -190,6 +190,9 @@ footer.foot .wrap{display:flex;justify-content:space-between;gap:12px;padding-bl
 .tbl-wrap{overflow-x:auto;border:1px solid var(--grid)}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th{background:var(--head);color:var(--headInk);font-weight:bold;text-align:left;padding:8px 10px;white-space:nowrap;font-size:12px}
+.thsort{background:none;border:0;color:inherit;font:inherit;font-weight:bold;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:5px}
+.thsort:hover{text-decoration:underline}
+.thsort .arr{font-size:10px;line-height:1}
 td{padding:8px 10px;border-top:1px solid var(--grid);vertical-align:top}
 tbody tr:nth-child(even) td{background:var(--alt)}
 tbody tr.click{cursor:pointer}
@@ -446,7 +449,7 @@ if(CFG.supabaseUrl) CFG.supabaseUrl = String(CFG.supabaseUrl).trim().replace(/\/
 const TABLES = ["projects","todos","meetings"];
 const S = {
   view:"week", sb:null, db:null, meId:null, session:null, authChecked:false, started:false, channel:null, loginErr:"", loginBusy:false,
-  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rq:"",
+  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rq:"", psort:"desc",
   profiles:{}, settings:{}, hist:{}, changes:null,
   q:"", pf:"open", pcat:"all", ppl:"all", tf:"open", tpl:"all", ttype:"all", aq:"", dq:"", dtopic:"all", calMonth:"", etype:"all", drawer:null, inlineEdit:null
 };
@@ -715,11 +718,13 @@ function commitInline(cancel){
   Object.assign(p, patch); done();
   S.db.collection("projects").doc(ed.id).update(patch,{quiet:true}).then(()=>toast("Saved"),async e=>{ await guard(()=>{throw e;}); await refetch("projects"); });
 }
-function projectTableHTML(list, {grouped, archive, noDate, noEdit}={}){
+function projectTableHTML(list, {grouped, archive, noDate, noEdit, sortable, sortDir}={}){
   if(!list.length) return `<div class="empty"><p>No projects match.</p></div>`;
   const cats=[...CATEGORIES, NO_CAT];
   const lu=p=>String(p.updateDate||"");
-  const sorted=[...list].sort((a,b)=>cats.indexOf(catOf(a))-cats.indexOf(catOf(b)) || lu(b).localeCompare(lu(a)) || String(b._v||"").localeCompare(String(a._v||"")) || String(a.name).localeCompare(String(b.name)));
+  const dirSign=sortDir==="asc"?1:-1;
+  const luCmp=(a,b)=>{ const A=lu(a),B=lu(b); if(!A&&!B) return 0; if(!A) return 1; if(!B) return -1; return dirSign*A.localeCompare(B); };
+  const sorted=[...list].sort((a,b)=>cats.indexOf(catOf(a))-cats.indexOf(catOf(b)) || luCmp(a,b) || dirSign*String(a._v||"").localeCompare(String(b._v||"")) || String(a.name).localeCompare(String(b.name)));
   const row = p => noEdit ? `<tr class="click" data-act="open-project" data-id="${esc(p.id)}" tabindex="0">
     <td><div class="t1">${esc(p.name)}${archive?"":projTags(p)}</div>${archive?`<div class="t2">${esc(CAT_SHORT[catOf(p)]||catOf(p))}</div>`:""}${p.quarter?`<div class="t2">${esc(p.quarter)}</div>`:""}${p.stage&&catOf(p)===EXTERNAL?`<span class="stage">Deal stage: ${esc(p.stage)}</span>`:""}${deadlineTag(p)}
       ${p.description?`<div class="t2 mob">${esc(p.description)}</div>`:""}</td>
@@ -739,7 +744,8 @@ function projectTableHTML(list, {grouped, archive, noDate, noEdit}={}){
   if(grouped){ for(const c of cats){ const g=sorted.filter(p=>catOf(p)===c); if(!g.length && (c===NO_CAT || archive)) continue;
       body+=`<tr class="cathead"><td colspan="${cols}">${esc(c)} <span class="t2">(${g.length})</span></td></tr>`+(g.length?g.map(row).join(""):`<tr><td colspan="${cols}" class="t2">None at the moment.</td></tr>`); } }
   else body=sorted.map(row).join("");
-  return `<section><div class="tbl-wrap cardwrap"><table class="cards"><thead><tr><th>Project</th><th>Status</th><th>Description</th><th>${archive?"Last update":"This week's update"}</th>${noDate?"":"<th>Last updated</th>"}</tr></thead><tbody>${body}</tbody></table></div></section>`;
+  const luHead = sortable ? `<button type="button" class="thsort" data-act="psort" aria-label="Sort by last updated, ${sortDir==="asc"?"oldest first":"newest first"}" title="Sort by last updated">Last updated <span class="arr">${sortDir==="asc"?"&#9650;":"&#9660;"}</span></button>` : "Last updated";
+  return `<section><div class="tbl-wrap cardwrap"><table class="cards"><thead><tr><th>Project</th><th>Status</th><th>Description</th><th>${archive?"Last update":"This week's update"}</th>${noDate?"":`<th>${luHead}</th>`}</tr></thead><tbody>${body}</tbody></table></div></section>`;
 }
 
 /* Projects: the editable list with filters */
@@ -764,7 +770,7 @@ function renderProjects(){
   <section class="pagehead"><div><h2 class="action-title">Projects</h2><p class="sub">Everything on the list, grouped by category. Click a status, name, description or update to edit it in place; use <b>More</b> for the full project. Changes save straight away.</p></div></section>
   <section class="toolbar"><div class="grow"><input type="search" id="q" placeholder="Search projects, descriptions and updates" aria-label="Search projects" value="${esc(S.q)}"></div>
     <button class="btn" data-act="export-xlsx">Export Excel</button><button class="btn" data-act="export-pdf">Export PDF</button><button class="btn primary" data-act="new-project">New project</button></section>
-  ${S.projects.length?projectFilterChips(base)+projectTableHTML(rows,{grouped:true}):emptyStart()}
+  ${S.projects.length?projectFilterChips(base)+projectTableHTML(rows,{grouped:true,sortable:true,sortDir:S.psort}):emptyStart()}
   <p class="source">${rows.length} project${rows.length===1?"":"s"} shown. Completed and dropped projects are in the Archive.</p>`;
 }
 
@@ -1720,6 +1726,7 @@ document.addEventListener("click", async e=>{
     case "open-project-snap": if(id&&projById(id)){ S.drawer=null; goRecord("project",id); } break;
     case "open-todo": goRecord("todo",id); break;
     case "open-meeting": goRecord("meeting",id); break;
+    case "psort": S.psort=S.psort==="asc"?"desc":"asc"; render(); document.querySelector('[data-act="psort"]')?.focus(); break;
     case "new-project": S.drawer={kind:"project",id:null,links:[]}; renderDrawer(); break;
     case "add-todo-open": S.drawer={kind:"todo",id:null,seed:{type:"Task"}}; renderDrawer(); break;
     case "new-research": S.drawer={kind:"todo",id:null,seed:{kind:"research",date:TODAY()}}; renderDrawer(); break;
