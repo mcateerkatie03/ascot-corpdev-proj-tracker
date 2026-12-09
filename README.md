@@ -3,6 +3,7 @@
 The Corporate Development team's weekly project list, kept up to date from the transcripts of the weekly Teams meeting. Styled on the Ascot PPT template.
 
 - **This week:** the dashboard. Tiles for active and pending projects and open to-dos, the week's to-dos, what changed, and every open project grouped by category with its description, status and this week's update.
+- **Inbox:** a review queue of proposed changes (a project update, a new project or a new to-do). Approve applies it to the tracker; Reject dismisses it. You can add items by hand now; once the Microsoft 365 Copilot integration is approved, emailed tasks will be read by Copilot in-tenant and arrive here for review. Nothing is sent to Claude.
 - **Reminders:** a panel beside the dashboard's project table listing people to follow up with ("schedule a meeting with…", "check with… when he's back in New York"). Claude picks them out of each transcript; you can add or tick them off by hand.
 - **Calendar reminders:** open a reminder, pick a name from your contacts list (Settings) and click **Remind in 24 hours** or **in 48 hours**. Outlook opens a new calendar event with them invited and the details filled in; check it and click **Send**, so it goes from your own Ascot account. A calendar file is offered for desktop Outlook. Only names are shown in the tracker; email addresses are listed only under Settings.
 - **Projects:** the whole list, filterable by status, category and Corp Dev initials. Open a project to edit it, add links and to-dos, or see its history.

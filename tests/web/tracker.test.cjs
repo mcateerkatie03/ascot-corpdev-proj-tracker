@@ -30,6 +30,7 @@ const seed = [
   ["todos", "e2", { kind: "event", text: "Leadership offsite", type: "Offsite", date: dd(10), endDate: dd(12), createdAt: now }],
   ["todos", "e3", { kind: "event", text: "Thanksgiving", type: "Holiday", date: dd(60), createdAt: now }],
   ["todos", "rs1", { kind: "research", text: "Q3 Reinsurance Outlook", publisher: "Conning", date: dd(-3), url: "https://example.com/report", summary: "Rates softening into 2027.", keyPoints: "Casualty flat\nProperty up 5%", data: "Property +5%", notes: "", fileName: "", filePath: "", createdAt: now }],
+  ["todos", "x1", { kind: "proposal", action: "project-update", projectId: "p1", update: "- Board signed off; moving to rollout", status: "", deadline: "", sourceRef: "From J. Smith - email", createdAt: now }],
   ["meetings", "m" + LAST, { date: LAST, title: "Weekly meeting", summary: "Covered the sample projects.", source: "transcript", snapshot: [{ id: "p1", name: "Harbor Review", category: "Strategy", status: "Active", update: "- Draft out", description: "Review of the internal operating model" }] }],
   ["meetings", "m" + PREV, { date: PREV, title: "Weekly meeting", source: "import", snapshot: [] }],
 ];
@@ -337,6 +338,27 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
     ok("publisher filter narrows", (await pr.$$(".dev")).length === 1 && (await pr.textContent(".dev")).includes("Conning"));
     ok("no page errors on research", !pr.errs.length, pr.errs);
     await pr.close(); }
+
+  // ---- Inbox: review queue of proposed changes
+  { const pi = await page(b, { hash: "#inbox" });
+    ok("inbox badge shows the pending count", (await pi.textContent("#tagInbox")) === "1");
+    ok("inbox lists the proposal with its details", (await pi.textContent(".inbox-card")).includes("Harbor Review") && (await pi.textContent(".inbox-card")).includes("Board signed off"));
+    await pi.click('.inbox-card [data-act="approve-proposal"]'); await pi.waitForTimeout(300);
+    { const p1b = await doc(pi, "projects", "p1"); ok("approve applied the update to the project", p1b.update.includes("Board signed off") && p1b.updateDate === dd(0)); }
+    ok("approved proposal cleared from the inbox", !(await doc(pi, "todos", "x1")));
+    await pi.click('[data-act="new-proposal"]'); await pi.waitForSelector("#proposalForm");
+    await pi.selectOption("#f_paction", "todo-new"); await pi.waitForTimeout(150);
+    await pi.fill("#f_ptext", "Call the banker"); await pi.selectOption("#f_ptype", "Follow-up");
+    await pi.click('[data-act="approve-proposal-form"]'); await pi.waitForTimeout(300);
+    ok("approve & apply from the form creates the to-do", (await docs(pi, "todos")).some(t => t.text === "Call the banker" && t.type === "Follow-up" && !t.kind));
+    await pi.click('[data-act="new-proposal"]'); await pi.waitForSelector("#proposalForm");
+    await pi.selectOption("#f_pproj", "p2"); await pi.fill("#f_pupdate", "temp note"); await pi.click('[data-act="save-proposal"]'); await pi.waitForTimeout(300);
+    const added = (await docs(pi, "todos")).find(t => t.kind === "proposal");
+    ok("saved proposal appears in the inbox", !!added && added.projectId === "p2");
+    await pi.click(`.inbox-card[data-id="${added.id}"] [data-act="reject-proposal"]`); await pi.waitForTimeout(300);
+    ok("rejected proposal is gone", !(await doc(pi, "todos", added.id)));
+    ok("no page errors in inbox", !pi.errs.length, pi.errs);
+    await pi.close(); }
   // calendar
   await p.goto(BASE + "#week"); await p.waitForTimeout(300);
   ok("dashboard coming up: next 30 days only", (await p.textContent(".wkside")).includes("Global town hall") && (await p.textContent(".wkside")).includes("Leadership offsite") && !(await p.textContent(".wkside")).includes("Thanksgiving"));

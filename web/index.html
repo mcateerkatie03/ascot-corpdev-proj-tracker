@@ -125,6 +125,11 @@ footer.foot .wrap{display:flex;justify-content:space-between;gap:12px;padding-bl
 .dev p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .topic{display:inline-block;font-size:10px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;color:var(--blue);border:1px solid currentColor;padding:0 5px;white-space:nowrap}
 .dev .rmeta{font-size:12px;color:var(--muted);margin-top:6px}
+.inbox-card{cursor:default;border-left-color:var(--magenta)}
+.inbox-card:hover{background:var(--alt)}
+.proplist{list-style:none;margin:8px 0 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.proplist li{overflow-wrap:anywhere}
+.inbox-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .rbox{border:1px solid var(--grid);background:var(--alt);padding:10px 12px;margin:12px 0}
 .rbox textarea{width:100%;box-sizing:border-box}
 .flabel{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
@@ -392,6 +397,7 @@ label.chk input{margin-top:3px}
     </div>
     <nav class="tabs" aria-label="Views" id="tabs" hidden>
       <a href="#week" data-view="week">This week</a>
+      <a href="#inbox" data-view="inbox">Inbox<span class="ntag" id="tagInbox"></span></a>
       <a href="#projects" data-view="projects">Projects</a>
       <a href="#todos" data-view="todos">To-Do's<span class="ntag" id="tagTodos"></span></a>
       <a href="#calendar" data-view="calendar">Calendar</a>
@@ -449,7 +455,7 @@ if(CFG.supabaseUrl) CFG.supabaseUrl = String(CFG.supabaseUrl).trim().replace(/\/
 const TABLES = ["projects","todos","meetings"];
 const S = {
   view:"week", sb:null, db:null, meId:null, session:null, authChecked:false, started:false, channel:null, loginErr:"", loginBusy:false,
-  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rq:"", psort:"desc",
+  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], inbox:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rq:"", psort:"desc",
   profiles:{}, settings:{}, hist:{}, changes:null,
   q:"", pf:"open", pcat:"all", ppl:"all", tf:"open", tpl:"all", ttype:"all", aq:"", dq:"", dtopic:"all", calMonth:"", etype:"all", drawer:null, inlineEdit:null
 };
@@ -501,7 +507,9 @@ function todoOverdue(t){ const n=daysUntil(t.due); return !t.done && n!=null && 
 function sortTodos(list){ return list.sort((a,b)=>(a.done-b.done) || (TYPE_ORDER[todoType(a)]-TYPE_ORDER[todoType(b)]) || String(a.due||"9999").localeCompare(String(b.due||"9999")) || String(a.owner||"").localeCompare(String(b.owner||"")) || (a.createdAt||0)-(b.createdAt||0)); }
 
 /* ---------- routing ---------- */
-const VIEWS = ["week","projects","todos","archive","developments","research","calendar","meetings"];
+const VIEWS = ["week","inbox","projects","todos","archive","developments","research","calendar","meetings"];
+const PROPOSAL_ACTIONS = [["project-update","Project update"],["project-new","New project"],["todo-new","New to-do"]];
+const PROPOSAL_LABEL = Object.fromEntries(PROPOSAL_ACTIONS);
 function parseHash(){ let h=(location.hash||"").replace(/^#/,""); try{ h=decodeURIComponent(h); }catch{} const m=h.match(/^(project|todo|meeting)\/(.+)$/); return m?{kind:m[1],id:m[2]}:{view:h}; }
 function route(){
   const r=parseHash();
@@ -534,7 +542,8 @@ function render(){
   document.querySelectorAll("nav.tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view===S.view ? "page" : "false"));
   const mine=S.todos.filter(t=>!t.done && myInitials() && initialsList(t.owner).includes(myInitials())).length;
   document.getElementById("tagTodos").textContent = "";
-  const html = TABLES.some(t=>!S.loaded[t]) ? "" : S.view==="projects" ? renderProjects() : S.view==="todos" ? renderTodos() : S.view==="archive" ? renderArchive() : S.view==="developments" ? renderDevelopments() : S.view==="research" ? renderResearch() : S.view==="calendar" ? renderCalendar() : S.view==="meetings" ? renderMeetings() : renderWeek();
+  const inbN=S.inbox.length; const inbTag=document.getElementById("tagInbox"); if(inbTag) inbTag.textContent = inbN?String(inbN):"";
+  const html = TABLES.some(t=>!S.loaded[t]) ? "" : S.view==="inbox" ? renderInbox() : S.view==="projects" ? renderProjects() : S.view==="todos" ? renderTodos() : S.view==="archive" ? renderArchive() : S.view==="developments" ? renderDevelopments() : S.view==="research" ? renderResearch() : S.view==="calendar" ? renderCalendar() : S.view==="meetings" ? renderMeetings() : renderWeek();
   const ae=document.activeElement, aid=ae&&ae.id, pos=ae&&ae.selectionStart;
   v.innerHTML = statusBanner() + html;
   if(aid){ const e=document.getElementById(aid); if(e && e!==document.activeElement && /^(q|aq|tq|dq)$/.test(aid)){ e.focus(); try{ e.setSelectionRange(pos,pos); }catch{} } }
@@ -1066,6 +1075,97 @@ async function removeResearchFile(){
   toast("File removed. Remember to Save.");
 }
 
+/* Inbox: a review queue of proposed changes (e.g. from emailed tasks via Copilot). Each item is
+   kind:"proposal" in the todos table; Approve applies it to the tracker, Reject clears it. Built so an
+   in-tenant flow (Copilot/Power Automate) can POST proposals here later - no data passes through Claude. */
+function proposalLines(pr){
+  const L=[];
+  if(pr.action==="project-update"){ const p=projById(pr.projectId); L.push(`Project: ${p?p.name:"(missing project)"}`);
+    if(pr.update) L.push(`Update: ${pr.update}`); if(pr.status) L.push(`Status → ${pr.status}`); if(pr.deadline) L.push(`Deadline → ${fmtDate(pr.deadline)}`); }
+  else if(pr.action==="project-new"){ L.push(`Name: ${pr.name||"(unnamed)"}`); if(pr.category) L.push(`Category: ${pr.category}`); if(pr.description) L.push(`Description: ${pr.description}`); if(pr.update) L.push(`Update: ${pr.update}`); if(pr.deadline) L.push(`Deadline: ${fmtDate(pr.deadline)}`); }
+  else if(pr.action==="todo-new"){ const p=pr.projectId&&projById(pr.projectId); L.push(`To-do: ${pr.text||""}${pr.type&&pr.type!=="Task"?` (${pr.type})`:""}`); if(p) L.push(`Project: ${p.name}`); if(pr.due) L.push(`Due: ${fmtDate(pr.due)}`); }
+  return L;
+}
+function renderInbox(){
+  const rows=[...S.inbox].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const card=pr=>`<div class="dev inbox-card" data-id="${esc(pr.id)}">
+    <div class="dh"><span class="topic">${esc(PROPOSAL_LABEL[pr.action]||"Proposed change")}</span>${pr.sourceRef?`<span class="t2">${esc(pr.sourceRef)}</span>`:""}</div>
+    <ul class="proplist">${proposalLines(pr).map(l=>`<li>${esc(l)}</li>`).join("")}</ul>
+    <div class="inbox-acts"><button type="button" class="btn sm primary" data-act="approve-proposal" data-id="${esc(pr.id)}">Approve</button><button type="button" class="btn sm" data-act="open-proposal" data-id="${esc(pr.id)}">Edit</button><button type="button" class="btn sm danger" data-act="reject-proposal" data-id="${esc(pr.id)}">Reject</button></div>
+  </div>`;
+  return `
+  <section class="pagehead"><div><h2 class="action-title">Inbox</h2><p class="sub">Proposed updates waiting for review - approve to apply them to the tracker, or reject to dismiss. Once the Copilot integration is live, emailed tasks will arrive here automatically after Copilot reads them; for now you can add items by hand. Nothing is sent to Claude.</p></div>
+    <div class="headacts"><button class="btn primary" data-act="new-proposal">New item</button></div></section>
+  ${rows.length?`<div class="devs">${rows.map(card).join("")}</div>`:`<div class="empty"><p>Your inbox is empty. Proposed updates will appear here for review. Use <b>New item</b> to add one by hand.</p></div>`}
+  <p class="source">${rows.length} item${rows.length===1?"":"s"} to review.</p>`;
+}
+function proposalFormHTML(dr){
+  const isNew=!dr.id;
+  const t=dr.orig||dr.seed||{};
+  const act=dr.paction||t.action||"project-update";
+  const projs=[...S.projects].sort((a,b)=>(isOpen(b)-isOpen(a))||String(a.name).localeCompare(String(b.name)));
+  const projOpts=projs.map(p=>[p.id,p.name+(isOpen(p)?"":` (${p.status})`)]);
+  return `${drHead(isNew?"New inbox item":"Review item","Proposed change",isNew?"":savedLine(t))}
+  <form class="drawer-b" id="proposalForm" novalidate>
+    <div class="fgrid">
+      <label class="f full">Type of change${sel("f_paction",PROPOSAL_ACTIONS,act)}</label>
+      ${act==="project-update"?`
+        <label class="f full">Project${sel("f_pproj",projOpts,t.projectId||"","Choose a project")}</label>
+        <label class="f full">New update<textarea id="f_pupdate" rows="3" placeholder="- What happened, what's next">${esc(t.update||"")}</textarea></label>
+        <label class="f">Status${sel("f_pstatus",STATUSES,t.status||"","(no change)")}</label>
+        <label class="f">Deadline${t.deadline?"":" (optional)"}<input type="date" id="f_pdeadline" value="${esc(t.deadline||"")}"></label>`:""}
+      ${act==="project-new"?`
+        <label class="f full">Name<input type="text" id="f_pname" value="${esc(t.name||"")}"></label>
+        <label class="f">Category${sel("f_pcat",CATEGORIES,t.category||"",NO_CAT)}</label>
+        <label class="f">Deadline <em>(optional)</em><input type="date" id="f_pdeadline" value="${esc(t.deadline||"")}"></label>
+        <label class="f full">Description<textarea id="f_pdesc" rows="2">${esc(t.description||"")}</textarea></label>
+        <label class="f full">First update <em>(optional)</em><textarea id="f_pupdate" rows="2">${esc(t.update||"")}</textarea></label>`:""}
+      ${act==="todo-new"?`
+        <label class="f full">To-do<input type="text" id="f_ptext" value="${esc(t.text||"")}"></label>
+        <label class="f">Type${sel("f_ptype",TODO_TYPES,t.type||"Task")}</label>
+        <label class="f">Due <em>(optional)</em><input type="date" id="f_pdue" value="${esc(t.due||"")}"></label>
+        <label class="f full">Related project${sel("f_pproj",projOpts,t.projectId||"","No project")}</label>`:""}
+      <label class="f full">Source note <em>(optional)</em><input type="text" id="f_psource" value="${esc(t.sourceRef||"")}" placeholder="e.g. From J. Smith — email 9 Dec"></label>
+    </div>
+  </form>
+  <div class="drawer-f">${isNew?"":`<button class="btn danger" data-act="reject-proposal" data-id="${esc(dr.id)}">Reject</button>`}
+    <span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn" data-act="save-proposal">Save to inbox</button><button class="btn primary" data-act="approve-proposal-form">Approve &amp; apply</button></div>`;
+}
+function proposalFormValues(){
+  const action=val("f_paction"), sourceRef=val("f_psource");
+  if(action==="project-update") return {kind:"proposal", action, projectId:val("f_pproj"), update:val("f_pupdate"), status:val("f_pstatus"), deadline:val("f_pdeadline"), sourceRef};
+  if(action==="project-new") return {kind:"proposal", action, name:val("f_pname"), category:val("f_pcat"), description:val("f_pdesc"), update:val("f_pupdate"), deadline:val("f_pdeadline"), sourceRef};
+  if(action==="todo-new") return {kind:"proposal", action, text:val("f_ptext"), type:val("f_ptype"), projectId:val("f_pproj"), due:val("f_pdue"), sourceRef};
+  return {kind:"proposal", action, sourceRef};
+}
+function validateProposal(v){
+  if(v.action==="project-update" && !v.projectId){ toast("Choose which project this updates."); return false; }
+  if(v.action==="project-new" && !String(v.name||"").trim()){ toast("Give the new project a name."); return false; }
+  if(v.action==="todo-new" && !String(v.text||"").trim()){ toast("Write the to-do first."); return false; }
+  return true;
+}
+async function applyProposal(pr){
+  if(pr.action==="project-update"){ const proj=projById(pr.projectId); if(!proj) throw new Error("that project no longer exists");
+    const patch={...meta()}; if(pr.update){ patch.update=pr.update; patch.updateDate=TODAY(); } if(pr.status){ patch.status=pr.status; if(!OPEN.includes(pr.status)) patch.closedAt=TODAY(); else patch.closedAt=""; } if(pr.deadline!=null && pr.deadline!=="") patch.deadline=pr.deadline;
+    await S.db.collection("projects").doc(pr.projectId).update(patch,{quiet:true}); return "Project updated"; }
+  if(pr.action==="project-new"){ const id="p"+uid();
+    await S.db.collection("projects").doc(id).set({name:String(pr.name||"").trim(), category:pr.category||"", status:"Active", stage:"", deadline:pr.deadline||"", description:pr.description||"", stakeholders:"", corpDev:"", update:pr.update||"", updateDate:pr.update?TODAY():"", links:[], categorySource:pr.category?"import":"", createdAt:Date.now(), createdBy:S.meId||"", ...meta()}); return "Project created"; }
+  if(pr.action==="todo-new"){ const lm=latestMeeting();
+    await S.db.collection("todos").doc("t"+uid()).set({text:String(pr.text||"").trim(), type:TODO_TYPES.includes(pr.type)?pr.type:"Task", owner:"", due:pr.due||"", projectId:pr.projectId||"", done:false, notes:"", meetingId:"", meetingDate:lm&&lm.date>=addDays(TODAY(),-7)?lm.date:"", createdAt:Date.now(), createdBy:S.meId||"", ...meta()}); return "To-do added"; }
+  throw new Error("unknown change type");
+}
+async function approveProposal(id){ const pr=S.inbox.find(x=>x.id===id); if(!pr) return;
+  try{ const msg=await applyProposal(pr); await S.db.collection("todos").doc(id).delete(); toast(msg+" and cleared from the inbox."); }
+  catch(err){ toast("Couldn't apply: "+((err&&err.message)||err)); }
+}
+async function rejectProposal(id){ try{ await S.db.collection("todos").doc(id).delete(); toast("Dismissed from the inbox."); }catch(err){ toast("Couldn't dismiss: "+((err&&err.message)||err)); } }
+async function saveProposal(){ const v=proposalFormValues(); if(!validateProposal(v)) return; const dr=S.drawer;
+  if(dr.id){ if(await guard(()=>S.db.collection("todos").doc(dr.id).set({...v, createdAt:(dr.orig&&dr.orig.createdAt)||Date.now(), createdBy:S.meId||"", ...meta()}), "Inbox item saved")) closeDrawer(); }
+  else { if(await guard(()=>S.db.collection("todos").doc("x"+uid()).set({...v, createdAt:Date.now(), createdBy:S.meId||"", ...meta()}), "Added to the inbox")) closeDrawer(); } }
+async function approveProposalForm(){ const v=proposalFormValues(); if(!validateProposal(v)) return; const dr=S.drawer;
+  try{ const msg=await applyProposal(v); if(dr.id) await S.db.collection("todos").doc(dr.id).delete(); closeDrawer(); toast(msg+"."); }
+  catch(err){ toast("Couldn't apply: "+((err&&err.message)||err)); } }
+
 /* What changed: change history for the last 7 days */
 async function loadChanges(){
   S.changes={loading:true};
@@ -1101,7 +1201,7 @@ function renderDrawer(){
   if(!dr){ if(root.innerHTML) root.innerHTML=""; return; }
   if(dr.rendered){ if(dr.kind==="meeting"||dr.kind==="reminders"||(dr.kind==="transcript"&&dr.live)) { /* fall through to refresh */ } else return; }
   dr.rendered=true;
-  const body = dr.kind==="reminders" ? remindersDrawerHTML() : dr.kind==="project" ? projectFormHTML(dr) : dr.kind==="todo" ? todoFormHTML(dr) : dr.kind==="meeting" ? meetingHTML(dr) :
+  const body = dr.kind==="reminders" ? remindersDrawerHTML() : dr.kind==="proposal" ? proposalFormHTML(dr) : dr.kind==="project" ? projectFormHTML(dr) : dr.kind==="todo" ? todoFormHTML(dr) : dr.kind==="meeting" ? meetingHTML(dr) :
     dr.kind==="transcript" ? transcriptHTML(dr) : dr.kind==="workbook" ? workbookHTML(dr) : dr.kind==="settings" ? settingsHTML() : dr.kind==="snapshot" ? snapshotHTML() : passwordFormHTML();
   const key=dr.kind+":"+(dr.id||""), same=root.dataset.key===key && !!root.querySelector(".drawer");
   const top=same?root.querySelector(".drawer-b")?.scrollTop||0:0;
@@ -1730,6 +1830,12 @@ document.addEventListener("click", async e=>{
     case "new-project": S.drawer={kind:"project",id:null,links:[]}; renderDrawer(); break;
     case "add-todo-open": S.drawer={kind:"todo",id:null,seed:{type:"Task"}}; renderDrawer(); break;
     case "new-research": S.drawer={kind:"todo",id:null,seed:{kind:"research",date:TODAY()}}; renderDrawer(); break;
+    case "new-proposal": S.drawer={kind:"proposal",id:null,seed:{action:"project-update"}}; renderDrawer(); break;
+    case "open-proposal": { const pr=S.inbox.find(x=>x.id===id); if(pr){ S.drawer={kind:"proposal",id,orig:pr,paction:pr.action}; renderDrawer(); } break; }
+    case "approve-proposal": t.disabled=true; await approveProposal(id); break;
+    case "reject-proposal": t.disabled=true; await rejectProposal(id); if(S.drawer&&S.drawer.kind==="proposal") closeDrawer(); break;
+    case "save-proposal": t.disabled=true; await saveProposal(); t.disabled=false; break;
+    case "approve-proposal-form": t.disabled=true; await approveProposalForm(); t.disabled=false; break;
     case "noop": break;
     case "research-open": case "research-download": { const dl=a==="research-download"; let path,name; if(id){ const r=S.research.find(x=>x.id===id); if(r){ path=r.filePath; name=r.fileName; } } else { path=val("f_filePath"); name=val("f_fileName"); } if(!path){ toast("No file attached yet."); break; } const url=await signedResearchUrl(path,name,dl); if(url) window.open(url,"_blank","noopener"); break; }
     case "research-remove-file": await removeResearchFile(); break;
@@ -1798,6 +1904,7 @@ document.addEventListener("change", async e=>{
   if(e.target.id==="inlineInput"){ commitInline(false); return; }
   const id=e.target.id, dr=S.drawer;
   if(id==="f_category"){ const c=e.target.value; const q=document.getElementById("quarterWrap"), s=document.getElementById("stageWrap"); if(q) q.hidden=c!==BOARD; if(s) s.hidden=c!==EXTERNAL; return; }
+  if(id==="f_paction"){ if(S.drawer){ S.drawer.paction=e.target.value; S.drawer.rendered=false; renderDrawer(); } return; }
   if(id==="f_tfile" && e.target.files[0]){ const file=e.target.files[0]; const nm=(file.name||"").toLowerCase();
     const ta=document.getElementById("f_ttext"); const rec=document.getElementById("recInfo");
     if(/\.(mp4|mov|m4v|webm|m4a|mp3|wav|aac|ogg)$/.test(nm) || /^(audio|video)\//.test(file.type||"")){
@@ -1820,7 +1927,7 @@ async function refetch(table){
   const {data, error}=await S.sb.from(table).select("id,doc,updated_at,updated_by");
   if(error){ if(!S.loaded[table]) toast("Couldn't load the tracker: "+error.message); return; }
   const rows=(data||[]).map(r=>({...(r.doc||{}), id:r.id, _v:r.updated_at, _by:r.updated_by}));
-  if(table==="todos"){ S.reminders=rows.filter(r=>r.kind==="reminder"); S.developments=rows.filter(r=>r.kind==="development"); S.events=rows.filter(r=>r.kind==="event"); S.research=rows.filter(r=>r.kind==="research"); S.todos=rows.filter(r=>!["reminder","development","event","research"].includes(r.kind)); } else S[table]=rows;
+  if(table==="todos"){ S.reminders=rows.filter(r=>r.kind==="reminder"); S.developments=rows.filter(r=>r.kind==="development"); S.events=rows.filter(r=>r.kind==="event"); S.research=rows.filter(r=>r.kind==="research"); S.inbox=rows.filter(r=>r.kind==="proposal"); S.todos=rows.filter(r=>!["reminder","development","event","research","proposal"].includes(r.kind)); } else S[table]=rows;
   if(table==="projects") S.projects.forEach(p=>{ if(!STATUSES.includes(p.status)) p.status="Active"; });
   S.loaded[table]=true; if(TABLES.every(t=>S.loaded[t])) clearTimeout(startData.timer);
   if(table==="projects" && S.changes && !S.changes.loading) S.changes=null;
