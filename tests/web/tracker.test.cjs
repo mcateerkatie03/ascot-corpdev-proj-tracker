@@ -336,6 +336,19 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
       ok("open from the card opens a signed url without opening the drawer", (await pr.evaluate(() => window.__opened)).length === 1 && !(await pr.$("#todoForm"))); }
     await pr.click('.fchip[data-act="rpub"][data-v="Conning"]'); await pr.waitForTimeout(150);
     ok("publisher filter narrows", (await pr.$$(".dev")).length === 1 && (await pr.textContent(".dev")).includes("Conning"));
+    await pr.click('.fchip[data-act="rpub"][data-v="all"]'); await pr.waitForTimeout(100);
+    // folders
+    await pr.click('[data-act="new-folder"]'); await pr.waitForSelector("#folderForm");
+    await pr.fill("#f_foldername", "Reinsurance market"); await pr.click('[data-act="save-folder"]'); await pr.waitForTimeout(300);
+    ok("new folder appears as a filter chip", !!(await pr.$('.fchip[data-act="rfolder"][data-v="Reinsurance market"]')));
+    await pr.click('[data-act="new-research"]'); await pr.waitForSelector("#todoForm");
+    await pr.fill("#f_text", "Casualty outlook"); await pr.fill("#f_publisher", "AM Best"); await pr.fill("#f_folder", "Competitor intel");
+    await pr.click('.drawer-f [data-act="save-todo"]'); await pr.waitForTimeout(300);
+    { const added = (await docs(pr, "todos")).find(r => r.text === "Casualty outlook"); ok("research saved into a typed new folder", !!added && added.folder === "Competitor intel"); }
+    await pr.goto(BASE + "#research"); await pr.waitForTimeout(200);
+    ok("typed folder also becomes a chip", !!(await pr.$('.fchip[data-act="rfolder"][data-v="Competitor intel"]')));
+    await pr.click('.fchip[data-act="rfolder"][data-v="Competitor intel"]'); await pr.waitForTimeout(150);
+    ok("folder filter narrows to that folder", (await pr.$$(".dev")).length === 1 && (await pr.textContent(".dev")).includes("Casualty outlook"));
     ok("no page errors on research", !pr.errs.length, pr.errs);
     await pr.close(); }
 

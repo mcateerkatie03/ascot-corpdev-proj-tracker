@@ -125,6 +125,7 @@ footer.foot .wrap{display:flex;justify-content:space-between;gap:12px;padding-bl
 .dev p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 .topic{display:inline-block;font-size:10px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;color:var(--blue);border:1px solid currentColor;padding:0 5px;white-space:nowrap}
 .dev .rmeta{font-size:12px;color:var(--muted);margin-top:6px}
+.folderbadge{display:inline-block;font-size:11px;font-weight:bold;color:var(--purple);white-space:nowrap}
 .inbox-card{cursor:default;border-left-color:var(--magenta)}
 .inbox-card:hover{background:var(--alt)}
 .proplist{list-style:none;margin:8px 0 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:3px}
@@ -430,10 +431,10 @@ const STAGES = ["Screening","NDA signed","LOI","Diligence","Closed","On hold","D
 // EXTERNAL = the growth category that carries an optional deal stage; BOARD = the category that carries a board-materials quarter label
 const EXTERNAL = "Corporate Development", BOARD = "Stakeholder Relations";
 const PROJECT_FIELDS = ["name","category","quarter","status","stage","deadline","description","stakeholders","corpDev","update","links"];
-const TODO_FIELDS = ["person","text","topic","type","date","endDate","location","owner","projectId","due","time","with","done","notes","publisher","url","summary","keyPoints","data","filePath","fileName","fileAt"];
+const TODO_FIELDS = ["person","text","topic","type","date","endDate","location","owner","projectId","due","time","with","done","notes","publisher","folder","url","summary","keyPoints","data","filePath","fileName","fileAt"];
 const FIELD_LABELS = {name:"Project",category:"Category",quarter:"Quarter",status:"Status",stage:"Deal stage",deadline:"Deadline",description:"Description",stakeholders:"Stakeholders",corpDev:"Corp Dev",update:"Weekly update",links:"Links",
   person:"Follow up with",text:"Name",topic:"Topic",type:"Type",date:"Date",endDate:"End date",location:"Location",owner:"Owner",projectId:"Project",due:"Date",time:"Time",with:"With",done:"Done",notes:"Description",closedAt:"Closed",updateDate:"Update date",
-  publisher:"Publisher",url:"Source link",summary:"Summary",keyPoints:"Key points",data:"Data",filePath:"File",fileName:"File",fileAt:"File uploaded"};
+  publisher:"Publisher",folder:"Folder",url:"Source link",summary:"Summary",keyPoints:"Key points",data:"Data",filePath:"File",fileName:"File",fileAt:"File uploaded"};
 const LONG_FIELDS = ["description","update","notes"];
 const QUIET_DAYS = 21;
 const EVENT_TYPES = ["Town hall", "Strategy day", "Offsite", "Conference", "Board meeting", "Investor event", "Holiday", "Other"];
@@ -458,7 +459,7 @@ if(CFG.supabaseUrl) CFG.supabaseUrl = String(CFG.supabaseUrl).trim().replace(/\/
 const TABLES = ["projects","todos","meetings"];
 const S = {
   view:"week", sb:null, db:null, meId:null, session:null, authChecked:false, started:false, channel:null, loginErr:"", loginBusy:false,
-  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], inbox:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rq:"", psort:"desc",
+  projects:[], todos:[], reminders:[], developments:[], events:[], research:[], meetings:[], inbox:[], loaded:{projects:false,todos:false,meetings:false}, stale:false, configMissing:false, rpub:"all", rfolder:"all", rq:"", psort:"desc",
   profiles:{}, settings:{}, hist:{}, changes:null,
   q:"", pf:"open", pcat:"all", ppl:"all", tf:"open", tpl:"all", ttype:"all", aq:"", dq:"", dtopic:"all", calMonth:"", etype:"all", drawer:null, inlineEdit:null
 };
@@ -980,24 +981,45 @@ async function addDevelopment({text, topic, notes}){
 
 /* Market research: log industry reports, attach the file, and summarise with Copilot (never Claude) */
 const researchDate = r => r.date || (r.createdAt ? iso(new Date(r.createdAt)) : "");
+function researchFoldersStored(){ const f=S.settings.research&&Array.isArray(S.settings.research.folders)?S.settings.research.folders:[]; return f.filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim()); }
+function researchFolders(){ return [...new Set([...researchFoldersStored(), ...S.research.map(r=>r.folder).filter(Boolean)])].sort((a,b)=>a.localeCompare(b)); }
+async function addResearchFolder(name){ name=String(name||"").trim(); if(!name){ toast("Name the folder first."); return false; }
+  const cur=researchFoldersStored(); if(cur.some(f=>f.toLowerCase()===name.toLowerCase())){ toast("That folder already exists."); return true; }
+  return guard(async()=>{ const b=await S.sb.from("settings").upsert({id:"research", doc:{folders:[...cur,name]}}); if(b.error) throw b.error; await loadSettings(); render(); }, `Folder "${name}" created`);
+}
+function folderFormHTML(dr){
+  const folders=researchFolders();
+  return `${drHead("New folder","Organise your market research")}
+  <form class="drawer-b" id="folderForm" novalidate>
+    <div class="fgrid"><label class="f full">Folder name<input type="text" id="f_foldername" placeholder="e.g. Reinsurance market, Competitor intel"></label></div>
+    ${folders.length?`<p class="t2">Existing folders: ${folders.map(f=>esc(f)).join(", ")}</p>`:""}
+  </form>
+  <div class="drawer-f"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-folder">Create folder</button></div>`;
+}
 function researchCardsHTML(list){
   return `<div class="devs">${list.map(r=>{ const snip=r.summary||(r.keyPoints?String(r.keyPoints).split("\n").filter(Boolean)[0]:"");
     const meta=[r.date?`Report dated ${fmtDate(r.date)}`:"", r.url?`<a href="${safeUrl(r.url)}" target="_blank" rel="noopener noreferrer" data-act="noop">Source link</a>`:""].filter(Boolean).join(" · ");
     const fileRow=r.fileName?`<div class="rfilecard"><span class="rfile">${esc(r.fileName)}</span>${r.fileAt?`<span class="t2">uploaded ${esc(fmtDate(r.fileAt))}</span>`:""}<span class="sp"></span><button type="button" class="btn sm" data-act="research-open" data-id="${esc(r.id)}">Open</button><button type="button" class="btn sm" data-act="research-download" data-id="${esc(r.id)}">Download</button></div>`:"";
-    return `<div class="dev" data-act="open-todo" data-id="${esc(r.id)}" tabindex="0"><div class="dh"><span class="topic">${esc(r.publisher||"Other")}</span><b>${esc(r.text||"Untitled")}</b></div>${snip?`<p>${esc(snip)}</p>`:""}${meta?`<div class="rmeta">${meta}</div>`:""}${fileRow}</div>`; }).join("")}</div>`;
+    return `<div class="dev" data-act="open-todo" data-id="${esc(r.id)}" tabindex="0"><div class="dh"><span class="topic">${esc(r.publisher||"Other")}</span>${r.folder?`<span class="folderbadge">&#128193; ${esc(r.folder)}</span>`:""}<b>${esc(r.text||"Untitled")}</b></div>${snip?`<p>${esc(snip)}</p>`:""}${meta?`<div class="rmeta">${meta}</div>`:""}${fileRow}</div>`; }).join("")}</div>`;
 }
 function renderResearch(){
   const q=(S.rq||"").trim().toLowerCase();
-  const base=S.research.filter(r=>!q||[r.text,r.publisher,r.summary,r.keyPoints,r.data,r.notes].join(" ").toLowerCase().includes(q));
-  const pubs=[...new Set(base.map(r=>r.publisher||"Other"))].sort();
-  const rows=base.filter(r=>S.rpub==="all"||(r.publisher||"Other")===S.rpub).sort((a,b)=>researchDate(b).localeCompare(researchDate(a))||(b.createdAt||0)-(a.createdAt||0));
-  const chip=(v,l,n)=>`<button type="button" class="fchip" data-act="rpub" data-v="${esc(v)}" aria-pressed="${S.rpub===v}">${esc(l)}<b>${n}</b></button>`;
+  const base=S.research.filter(r=>!q||[r.text,r.publisher,r.folder,r.summary,r.keyPoints,r.data,r.notes].join(" ").toLowerCase().includes(q));
+  const folders=researchFolders();
+  const inFolder=r=>S.rfolder==="all"||(S.rfolder==="none"?!r.folder:(r.folder||"")===S.rfolder);
+  const afterFolder=base.filter(inFolder);
+  const pubs=[...new Set(afterFolder.map(r=>r.publisher||"Other"))].sort();
+  const rows=afterFolder.filter(r=>S.rpub==="all"||(r.publisher||"Other")===S.rpub).sort((a,b)=>researchDate(b).localeCompare(researchDate(a))||(b.createdAt||0)-(a.createdAt||0));
+  const pchip=(v,l,n)=>`<button type="button" class="fchip" data-act="rpub" data-v="${esc(v)}" aria-pressed="${S.rpub===v}">${esc(l)}<b>${n}</b></button>`;
+  const fchip=(v,l,n)=>`<button type="button" class="fchip" data-act="rfolder" data-v="${esc(v)}" aria-pressed="${S.rfolder===v}">${esc(l)}<b>${n}</b></button>`;
+  const noneN=base.filter(r=>!r.folder).length;
   return `
-  <section class="pagehead"><div><h2 class="action-title">Market Research</h2><p class="sub">Industry reports and articles (Conning, IBNR and the like). Add a report, attach the file, and summarise it with Copilot - the summary, key points and any useful data are kept here for the team. Nothing is sent to Claude.</p></div>
-    <div class="headacts"><button class="btn primary" data-act="new-research">Add research</button><a class="btn accent" href="${COPILOT_URL}" target="_blank" rel="noopener noreferrer">Open Copilot</a></div></section>
+  <section class="pagehead"><div><h2 class="action-title">Market Research</h2><p class="sub">Industry reports and articles (Conning, IBNR and the like), organised into folders. Add a report, attach the file, and summarise it with Copilot - the summary, key points and any useful data are kept here for the team. Nothing is sent to Claude.</p></div>
+    <div class="headacts"><button class="btn primary" data-act="new-research">Add research</button><button class="btn" data-act="new-folder">New folder</button><a class="btn accent" href="${COPILOT_URL}" target="_blank" rel="noopener noreferrer">Open Copilot</a></div></section>
   <section class="toolbar"><div class="grow"><input type="search" id="rq" placeholder="Search market research" aria-label="Search market research" value="${esc(S.rq||"")}"></div></section>
-  <div class="fchips" role="group" aria-label="Publisher">${chip("all","All publishers",base.length)}${pubs.map(p=>chip(p,p,base.filter(r=>(r.publisher||"Other")===p).length)).join("")}</div>
-  ${rows.length?`<section>${researchCardsHTML(rows)}</section>`:`<div class="empty"><p>${S.research.length?"Nothing matches.":"No market research yet. Click <b>Add research</b> to log a report, attach the file, and summarise it with Copilot."}</p></div>`}
+  <div class="fchips" role="group" aria-label="Folder">${fchip("all","All folders",base.length)}${folders.map(f=>fchip(f,f,base.filter(r=>(r.folder||"")===f).length)).join("")}${noneN||S.rfolder==="none"?fchip("none","No folder",noneN):""}</div>
+  <div class="fchips" role="group" aria-label="Publisher">${pchip("all","All publishers",afterFolder.length)}${pubs.map(p=>pchip(p,p,afterFolder.filter(r=>(r.publisher||"Other")===p).length)).join("")}</div>
+  ${rows.length?`<section>${researchCardsHTML(rows)}</section>`:`<div class="empty"><p>${S.research.length?"Nothing matches.":"No market research yet. Make a folder with <b>New folder</b>, then <b>Add research</b> to log a report, attach the file, and summarise it with Copilot."}</p></div>`}
   <p class="source">${rows.length} item${rows.length===1?"":"s"} shown.</p>`;
 }
 function researchFileBoxHTML(t){
@@ -1013,6 +1035,7 @@ function researchFormHTML(dr,t){
       <label class="f full">Title<input type="text" id="f_text" value="${esc(t.text||"")}" placeholder="e.g. Q3 2026 reinsurance market outlook"></label>
       <label class="f">Publisher<input type="text" id="f_publisher" value="${esc(t.publisher||"")}" list="pubList" placeholder="e.g. Conning"><datalist id="pubList">${PUBLISHERS.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></label>
       <label class="f">Date <em>(optional)</em><input type="date" id="f_date" value="${esc(t.date||"")}"></label>
+      <label class="f full">Folder <em>(optional — choose one or type a new name to create it)</em><input type="text" id="f_folder" value="${esc(t.folder||"")}" list="folderList" placeholder="e.g. Reinsurance market"><datalist id="folderList">${researchFolders().map(f=>`<option value="${esc(f)}">`).join("")}</datalist></label>
       <label class="f full">Source link <em>(optional)</em><input type="url" id="f_url" value="${esc(t.url||"")}" placeholder="https://"></label>
       <input type="hidden" id="f_filePath" value="${esc(t.filePath||"")}"><input type="hidden" id="f_fileName" value="${esc(t.fileName||"")}"><input type="hidden" id="f_fileAt" value="${esc(t.fileAt||"")}">
       <div class="f full"><span class="flabel">File</span><div id="fileBox">${researchFileBoxHTML(t)}</div></div>
@@ -1204,7 +1227,7 @@ function renderDrawer(){
   if(!dr){ if(root.innerHTML) root.innerHTML=""; return; }
   if(dr.rendered){ if(dr.kind==="meeting"||dr.kind==="reminders"||(dr.kind==="transcript"&&dr.live)) { /* fall through to refresh */ } else return; }
   dr.rendered=true;
-  const body = dr.kind==="reminders" ? remindersDrawerHTML() : dr.kind==="proposal" ? proposalFormHTML(dr) : dr.kind==="project" ? projectFormHTML(dr) : dr.kind==="todo" ? todoFormHTML(dr) : dr.kind==="meeting" ? meetingHTML(dr) :
+  const body = dr.kind==="reminders" ? remindersDrawerHTML() : dr.kind==="rfolder" ? folderFormHTML(dr) : dr.kind==="proposal" ? proposalFormHTML(dr) : dr.kind==="project" ? projectFormHTML(dr) : dr.kind==="todo" ? todoFormHTML(dr) : dr.kind==="meeting" ? meetingHTML(dr) :
     dr.kind==="transcript" ? transcriptHTML(dr) : dr.kind==="workbook" ? workbookHTML(dr) : dr.kind==="settings" ? settingsHTML() : dr.kind==="snapshot" ? snapshotHTML() : passwordFormHTML();
   const key=dr.kind+":"+(dr.id||""), same=root.dataset.key===key && !!root.querySelector(".drawer");
   const top=same?root.querySelector(".drawer-b")?.scrollTop||0:0;
@@ -1300,7 +1323,7 @@ function todoFormHTML(dr){
     <span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-todo">${isNew?"Add to-do":"Save changes"}</button></div>`;
 }
 function todoFormValues(){ if(document.getElementById("f_etype")){ const d=val("f_date"), e=val("f_endDate"); return {text:val("f_text"), type:val("f_etype"), date:d, endDate:e&&e>d?e:"", location:val("f_location"), notes:val("f_notes")}; }
-  if(document.getElementById("f_publisher")) return {kind:"research", text:val("f_text"), publisher:val("f_publisher"), date:val("f_date"), url:val("f_url"), summary:val("f_summary"), keyPoints:val("f_keyPoints"), data:val("f_data"), notes:val("f_notes"), filePath:val("f_filePath"), fileName:val("f_fileName"), fileAt:val("f_fileAt")};
+  if(document.getElementById("f_publisher")) return {kind:"research", text:val("f_text"), publisher:val("f_publisher"), folder:val("f_folder").trim(), date:val("f_date"), url:val("f_url"), summary:val("f_summary"), keyPoints:val("f_keyPoints"), data:val("f_data"), notes:val("f_notes"), filePath:val("f_filePath"), fileName:val("f_fileName"), fileAt:val("f_fileAt")};
   if(document.getElementById("f_topic")) return {text:val("f_text"), topic:val("f_topic"), notes:val("f_notes")};
   return {...(document.getElementById("f_person")?{person:val("f_person")}:{}), text:val("f_text"),
     ...(document.getElementById("f_type")?{type:val("f_type")||"Task"}:{}),
@@ -1824,7 +1847,7 @@ document.addEventListener("click", async e=>{
     case "ev-ics": { const e=S.events.find(x=>x.id===id); if(e) eventIcs({...e, text:val("f_text")||e.text, date:val("f_date")||e.date, endDate:val("f_endDate"), location:val("f_location"), notes:val("f_notes")}); break; }
     case "cal-open": await openCalendar(id, +t.dataset.h, "outlook"); break;
     case "cal-ics": await openCalendar(id, +t.dataset.h, "ics"); break;
-    case "pf": case "pcat": case "ppl": case "tf": case "tpl": case "ttype": case "af": case "acat": case "dtopic": case "rpub": case "etype": S[a]=t.dataset.v; render(); document.querySelector(`.fchip[data-act="${a}"][data-v="${CSS.escape(t.dataset.v)}"]`)?.focus(); break;
+    case "pf": case "pcat": case "ppl": case "tf": case "tpl": case "ttype": case "af": case "acat": case "dtopic": case "rpub": case "rfolder": case "etype": S[a]=t.dataset.v; render(); document.querySelector(`.fchip[data-act="${a}"][data-v="${CSS.escape(t.dataset.v)}"]`)?.focus(); break;
     case "inline": startInline(id, t.dataset.field); break;
     case "open-project": goRecord("project",id); break;
     case "open-project-snap": if(id&&projById(id)){ S.drawer=null; goRecord("project",id); } break;
@@ -1833,7 +1856,9 @@ document.addEventListener("click", async e=>{
     case "psort": S.psort=S.psort==="asc"?"desc":"asc"; render(); document.querySelector('[data-act="psort"]')?.focus(); break;
     case "new-project": S.drawer={kind:"project",id:null,links:[]}; renderDrawer(); break;
     case "add-todo-open": S.drawer={kind:"todo",id:null,seed:{type:"Task"}}; renderDrawer(); break;
-    case "new-research": S.drawer={kind:"todo",id:null,seed:{kind:"research",date:TODAY()}}; renderDrawer(); break;
+    case "new-research": S.drawer={kind:"todo",id:null,seed:{kind:"research",date:TODAY(),folder:S.rfolder&&!["all","none"].includes(S.rfolder)?S.rfolder:""}}; renderDrawer(); break;
+    case "new-folder": S.drawer={kind:"rfolder",id:null}; renderDrawer(); break;
+    case "save-folder": { t.disabled=true; const nm=(document.getElementById("f_foldername")?.value||"").trim(); if(await addResearchFolder(nm)){ if(nm) S.rfolder=nm; closeDrawer(); } else t.disabled=false; break; }
     case "new-proposal": S.drawer={kind:"proposal",id:null,seed:{action:"project-update"}}; renderDrawer(); break;
     case "open-proposal": { const pr=S.inbox.find(x=>x.id===id); if(pr){ S.drawer={kind:"proposal",id,orig:pr,paction:pr.action}; renderDrawer(); } break; }
     case "approve-proposal": t.disabled=true; await approveProposal(id); break;
