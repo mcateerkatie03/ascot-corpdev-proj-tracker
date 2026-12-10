@@ -131,6 +131,8 @@ footer.foot .wrap{display:flex;justify-content:space-between;gap:12px;padding-bl
 .proplist li{overflow-wrap:anywhere}
 .inbox-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .rbox{border:1px solid var(--grid);background:var(--alt);padding:10px 12px;margin:12px 0}
+.tip{border-left:3px solid var(--lblue);background:var(--alt);padding:8px 12px;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
+.tip code{background:var(--tile);padding:0 4px;font-size:12px}
 .rbox textarea{width:100%;box-sizing:border-box}
 .flabel{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 .filerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -446,6 +448,7 @@ const DAY_MS = 86400000;
 const XLSX_SRC = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 const JSZIP_SRC = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
 const COPILOT_URL = "https://m365.cloud.microsoft/chat";
+const COPILOT_SKILL = "corp-dev-tracker";   // optional Copilot agent/skill that holds the house style; refine it over time
 const JSPDF_SRC = "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js";
 const AUTOTABLE_SRC = "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js";
 
@@ -1557,6 +1560,7 @@ function transcriptHTML(dr){
   return `${head}
   <form class="drawer-b" id="trForm" novalidate>
     <p style="margin:0">Your meeting data stays in Microsoft. In Teams, open the meeting's <b>Recap &gt; Transcript</b> and download it (.docx or .vtt), or paste the text below. Then <b>Copy for Copilot</b>: it copies a summary prompt and opens Microsoft 365 Copilot, where you paste it in (Ctrl+V). Copilot summarises the meeting into project updates, new projects, to-dos, reminders, key developments and events; you bring the results back and enter them here, by clicking a project's status or update to edit it and using the + boxes for to-dos, reminders and events. If your Teams transcription setting is off, you can transcribe a recording instead: choose your .mp4 (or .mov/.m4a/.mp3) file above - or just leave the box blank - then Copy for Copilot and attach that same recording in Copilot, which will transcribe it first. The tracker never uploads the recording itself; nothing is sent to Claude, and nothing leaves your browser except what you paste into Copilot.</p>
+    <div class="tip"><b>Tip: use the <code>${esc(COPILOT_SKILL)}</code> Copilot agent.</b> If your team has set up a Copilot agent (skill) called <code>${esc(COPILOT_SKILL)}</code>, select it in Copilot before you paste - type <code>@${esc(COPILOT_SKILL)}</code> or pick it from the agents list. It holds the house style and the exact sections this tracker expects, so the summary comes back cleaner and more consistent. Keep refining that agent over time and every meeting improves - no change to the tracker needed. No agent yet? The prompt below works on its own.</div>
     <div class="fgrid">
       <label class="f">Meeting date<input type="date" id="f_mdate" value="${esc(dr.date||TODAY())}"></label>
       <label class="f">Transcript or recording <em>(.docx, .vtt, .txt, or .mp4/.mov/.m4a/.mp3)</em><input type="file" id="f_tfile" accept=".docx,.vtt,.txt,.mp4,.mov,.m4v,.webm,.m4a,.mp3,.wav,.aac,.ogg,text/plain,text/vtt,video/*,audio/*,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
