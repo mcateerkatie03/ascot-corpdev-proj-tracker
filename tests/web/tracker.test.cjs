@@ -326,6 +326,8 @@ const docs = (p, t) => p.evaluate(t => Object.values(window.__mock.store[t]).map
     await pr.click('.drawer-f [data-act="save-todo"]'); await pr.waitForTimeout(300);
     const added = (await docs(pr, "todos")).find(r => r.text === "AM Best Market Segment");
     ok("research saved with kind, file ref and upload date", !!added && added.kind === "research" && added.publisher === "AM Best" && !!added.filePath && added.fileName === "ambest.pdf" && /^\d{4}-\d{2}-\d{2}$/.test(added.fileAt || ""), added);
+    { const MM = ["January","February","March","April","May","June","July","August","September","October","November","December"]; const now2 = new Date(); const thisMonth = MM[now2.getMonth()] + " " + now2.getFullYear();
+      ok("uploaded file is auto-filed under its upload month", added.folder === thisMonth, { folder: added.folder, thisMonth }); }
     ok("file landed in storage", await pr.evaluate(p2 => !!(window.__mock.storage.research && window.__mock.storage.research[p2]), added.filePath));
     await pr.goto(BASE + "#research"); await pr.waitForTimeout(200);
     ok("both research items listed", (await pr.$$(".dev")).length === 2);

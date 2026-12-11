@@ -981,8 +981,14 @@ async function addDevelopment({text, topic, notes}){
 
 /* Market research: log industry reports, attach the file, and summarise with Copilot (never Claude) */
 const researchDate = r => r.date || (r.createdAt ? iso(new Date(r.createdAt)) : "");
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function monthYear(s){ if(!/^\d{4}-\d{2}-\d{2}/.test(String(s||""))) return ""; const d=new Date(s.slice(0,10)+"T00:00:00"); return isNaN(d)?"":MONTHS[d.getMonth()]+" "+d.getFullYear(); }
+function monthFolderKey(f){ const m=String(f||"").match(/^([A-Za-z]+)\s+(\d{4})$/); if(!m) return null; const mi=MONTHS.indexOf(m[1]); return mi<0?null:(+m[2])*12+mi; }
+function sortedFolders(list){ const m=list.filter(f=>monthFolderKey(f)!=null).sort((a,b)=>monthFolderKey(b)-monthFolderKey(a)); const o=list.filter(f=>monthFolderKey(f)==null).sort((a,b)=>a.localeCompare(b)); return [...m,...o]; }
+// A research item's folder: its chosen folder, else the month it was uploaded (so uploads auto-file by month)
+function researchFolderOf(r){ return (r.folder&&String(r.folder).trim()) || monthYear(r.fileAt) || ""; }
 function researchFoldersStored(){ const f=S.settings.research&&Array.isArray(S.settings.research.folders)?S.settings.research.folders:[]; return f.filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim()); }
-function researchFolders(){ return [...new Set([...researchFoldersStored(), ...S.research.map(r=>r.folder).filter(Boolean)])].sort((a,b)=>a.localeCompare(b)); }
+function researchFolders(){ return sortedFolders([...new Set([...researchFoldersStored(), ...S.research.map(researchFolderOf).filter(Boolean)])]); }
 async function addResearchFolder(name){ name=String(name||"").trim(); if(!name){ toast("Name the folder first."); return false; }
   const cur=researchFoldersStored(); if(cur.some(f=>f.toLowerCase()===name.toLowerCase())){ toast("That folder already exists."); return true; }
   return guard(async()=>{ const b=await S.sb.from("settings").upsert({id:"research", doc:{folders:[...cur,name]}}); if(b.error) throw b.error; await loadSettings(); render(); }, `Folder "${name}" created`);
@@ -996,30 +1002,40 @@ function folderFormHTML(dr){
   </form>
   <div class="drawer-f"><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="save-folder">Create folder</button></div>`;
 }
-function researchCardsHTML(list){
+function researchCardsHTML(list, {hideFolder}={}){
   return `<div class="devs">${list.map(r=>{ const snip=r.summary||(r.keyPoints?String(r.keyPoints).split("\n").filter(Boolean)[0]:"");
+    const fol=researchFolderOf(r);
     const meta=[r.date?`Report dated ${fmtDate(r.date)}`:"", r.url?`<a href="${safeUrl(r.url)}" target="_blank" rel="noopener noreferrer" data-act="noop">Source link</a>`:""].filter(Boolean).join(" · ");
     const fileRow=r.fileName?`<div class="rfilecard"><span class="rfile">${esc(r.fileName)}</span>${r.fileAt?`<span class="t2">uploaded ${esc(fmtDate(r.fileAt))}</span>`:""}<span class="sp"></span><button type="button" class="btn sm" data-act="research-open" data-id="${esc(r.id)}">Open</button><button type="button" class="btn sm" data-act="research-download" data-id="${esc(r.id)}">Download</button></div>`:"";
-    return `<div class="dev" data-act="open-todo" data-id="${esc(r.id)}" tabindex="0"><div class="dh"><span class="topic">${esc(r.publisher||"Other")}</span>${r.folder?`<span class="folderbadge">&#128193; ${esc(r.folder)}</span>`:""}<b>${esc(r.text||"Untitled")}</b></div>${snip?`<p>${esc(snip)}</p>`:""}${meta?`<div class="rmeta">${meta}</div>`:""}${fileRow}</div>`; }).join("")}</div>`;
+    return `<div class="dev" data-act="open-todo" data-id="${esc(r.id)}" tabindex="0"><div class="dh"><span class="topic">${esc(r.publisher||"Other")}</span>${!hideFolder&&fol?`<span class="folderbadge">&#128193; ${esc(fol)}</span>`:""}<b>${esc(r.text||"Untitled")}</b></div>${snip?`<p>${esc(snip)}</p>`:""}${meta?`<div class="rmeta">${meta}</div>`:""}${fileRow}</div>`; }).join("")}</div>`;
 }
 function renderResearch(){
   const q=(S.rq||"").trim().toLowerCase();
-  const base=S.research.filter(r=>!q||[r.text,r.publisher,r.folder,r.summary,r.keyPoints,r.data,r.notes].join(" ").toLowerCase().includes(q));
+  const base=S.research.filter(r=>!q||[r.text,r.publisher,researchFolderOf(r),r.summary,r.keyPoints,r.data,r.notes].join(" ").toLowerCase().includes(q));
   const folders=researchFolders();
-  const inFolder=r=>S.rfolder==="all"||(S.rfolder==="none"?!r.folder:(r.folder||"")===S.rfolder);
+  const inFolder=r=>S.rfolder==="all"||(S.rfolder==="none"?!researchFolderOf(r):researchFolderOf(r)===S.rfolder);
   const afterFolder=base.filter(inFolder);
   const pubs=[...new Set(afterFolder.map(r=>r.publisher||"Other"))].sort();
   const rows=afterFolder.filter(r=>S.rpub==="all"||(r.publisher||"Other")===S.rpub).sort((a,b)=>researchDate(b).localeCompare(researchDate(a))||(b.createdAt||0)-(a.createdAt||0));
   const pchip=(v,l,n)=>`<button type="button" class="fchip" data-act="rpub" data-v="${esc(v)}" aria-pressed="${S.rpub===v}">${esc(l)}<b>${n}</b></button>`;
   const fchip=(v,l,n)=>`<button type="button" class="fchip" data-act="rfolder" data-v="${esc(v)}" aria-pressed="${S.rfolder===v}">${esc(l)}<b>${n}</b></button>`;
-  const noneN=base.filter(r=>!r.folder).length;
+  const noneN=base.filter(r=>!researchFolderOf(r)).length;
+  // When showing all folders, group into sections (month folders newest first); when one folder is picked, show it flat.
+  let listHTML;
+  if(S.rfolder==="all"){
+    const groups=folders.map(f=>({f, items:rows.filter(r=>researchFolderOf(r)===f)})).filter(g=>g.items.length);
+    const none=rows.filter(r=>!researchFolderOf(r));
+    const sections=groups.map(g=>`<section><h3 class="sec">${esc(g.f)} <span class="n">${g.items.length}</span></h3>${researchCardsHTML(g.items,{hideFolder:true})}</section>`);
+    if(none.length) sections.push(`<section><h3 class="sec">No folder <span class="n">${none.length}</span></h3>${researchCardsHTML(none,{hideFolder:true})}</section>`);
+    listHTML=sections.join("");
+  } else listHTML=`<section>${researchCardsHTML(rows,{hideFolder:true})}</section>`;
   return `
-  <section class="pagehead"><div><h2 class="action-title">Market Research</h2><p class="sub">Industry reports and articles (Conning, IBNR and the like), organised into folders. Add a report, attach the file, and summarise it with Copilot - the summary, key points and any useful data are kept here for the team. Nothing is sent to Claude.</p></div>
+  <section class="pagehead"><div><h2 class="action-title">Market Research</h2><p class="sub">Industry reports and articles (Conning, IBNR and the like), grouped by month. When you attach a file it is filed automatically under the month it was uploaded; you can also sort items into your own folders. Summarise a report with Copilot - the summary, key points and data are kept here for the team. Nothing is sent to Claude.</p></div>
     <div class="headacts"><button class="btn primary" data-act="new-research">Add research</button><button class="btn" data-act="new-folder">New folder</button><a class="btn accent" href="${COPILOT_URL}" target="_blank" rel="noopener noreferrer">Open Copilot</a></div></section>
   <section class="toolbar"><div class="grow"><input type="search" id="rq" placeholder="Search market research" aria-label="Search market research" value="${esc(S.rq||"")}"></div></section>
-  <div class="fchips" role="group" aria-label="Folder">${fchip("all","All folders",base.length)}${folders.map(f=>fchip(f,f,base.filter(r=>(r.folder||"")===f).length)).join("")}${noneN||S.rfolder==="none"?fchip("none","No folder",noneN):""}</div>
+  <div class="fchips" role="group" aria-label="Folder">${fchip("all","All folders",base.length)}${folders.map(f=>fchip(f,f,base.filter(r=>researchFolderOf(r)===f).length)).join("")}${noneN||S.rfolder==="none"?fchip("none","No folder",noneN):""}</div>
   <div class="fchips" role="group" aria-label="Publisher">${pchip("all","All publishers",afterFolder.length)}${pubs.map(p=>pchip(p,p,afterFolder.filter(r=>(r.publisher||"Other")===p).length)).join("")}</div>
-  ${rows.length?`<section>${researchCardsHTML(rows)}</section>`:`<div class="empty"><p>${S.research.length?"Nothing matches.":"No market research yet. Make a folder with <b>New folder</b>, then <b>Add research</b> to log a report, attach the file, and summarise it with Copilot."}</p></div>`}
+  ${rows.length?listHTML:`<div class="empty"><p>${S.research.length?"Nothing matches.":"No market research yet. <b>Add research</b> and attach a file - it will be filed automatically under this month."}</p></div>`}
   <p class="source">${rows.length} item${rows.length===1?"":"s"} shown.</p>`;
 }
 function researchFileBoxHTML(t){
@@ -1035,7 +1051,7 @@ function researchFormHTML(dr,t){
       <label class="f full">Title<input type="text" id="f_text" value="${esc(t.text||"")}" placeholder="e.g. Q3 2026 reinsurance market outlook"></label>
       <label class="f">Publisher<input type="text" id="f_publisher" value="${esc(t.publisher||"")}" list="pubList" placeholder="e.g. Conning"><datalist id="pubList">${PUBLISHERS.map(p=>`<option value="${esc(p)}">`).join("")}</datalist></label>
       <label class="f">Date <em>(optional)</em><input type="date" id="f_date" value="${esc(t.date||"")}"></label>
-      <label class="f full">Folder <em>(optional — choose one or type a new name to create it)</em><input type="text" id="f_folder" value="${esc(t.folder||"")}" list="folderList" placeholder="e.g. Reinsurance market"><datalist id="folderList">${researchFolders().map(f=>`<option value="${esc(f)}">`).join("")}</datalist></label>
+      <label class="f full">Folder <em>(auto-set to the upload month; change it or type a new folder name)</em><input type="text" id="f_folder" value="${esc(t.folder||"")}" list="folderList" placeholder="Filed under the month you upload"><datalist id="folderList">${researchFolders().map(f=>`<option value="${esc(f)}">`).join("")}</datalist></label>
       <label class="f full">Source link <em>(optional)</em><input type="url" id="f_url" value="${esc(t.url||"")}" placeholder="https://"></label>
       <input type="hidden" id="f_filePath" value="${esc(t.filePath||"")}"><input type="hidden" id="f_fileName" value="${esc(t.fileName||"")}"><input type="hidden" id="f_fileAt" value="${esc(t.fileAt||"")}">
       <div class="f full"><span class="flabel">File</span><div id="fileBox">${researchFileBoxHTML(t)}</div></div>
@@ -1081,10 +1097,11 @@ async function uploadResearchFile(file){
     const {error}=await S.sb.storage.from(RESEARCH_BUCKET).upload(path, file, {upsert:false, contentType:file.type||undefined});
     if(error) throw error;
     const at=iso(new Date());
-    const fp=document.getElementById("f_filePath"), fn=document.getElementById("f_fileName"), fa=document.getElementById("f_fileAt"), box=document.getElementById("fileBox");
+    const fp=document.getElementById("f_filePath"), fn=document.getElementById("f_fileName"), fa=document.getElementById("f_fileAt"), fo=document.getElementById("f_folder"), box=document.getElementById("fileBox");
     if(fp) fp.value=path; if(fn) fn.value=file.name||safe; if(fa) fa.value=at;
+    if(fo && !fo.value.trim()) fo.value=monthYear(at);   // auto-file by upload month
     if(box) box.innerHTML=researchFileBoxHTML({filePath:path, fileName:file.name||safe, fileAt:at});
-    toast("File attached. Remember to Save.");
+    toast("File attached — filed under "+monthYear(at)+". Remember to Save.");
   }catch(err){ toast("Couldn't upload that file: "+((err&&err.message)||err)); }
 }
 async function signedResearchUrl(path, fileName, download){
